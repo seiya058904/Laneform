@@ -1,0 +1,27 @@
+{
+  "name": "Laneform",
+  "version": "4.0.1",
+  "build_id": "60b15e3ffa",
+  "wasm": {
+    "file": "laneform.wasm.gz",
+    "raw_bytes": 39514754,
+    "gz_bytes": 10054758,
+    "sha256": "3F8BB34243035F15F052DC9C82D85BCE063FA1F55D83A6F4E5AE0D59B5ACDC3D"
+  },
+  "pck": {
+    "raw_bytes": 81522644,
+    "gz_bytes": 27752214,
+    "chunks": [
+      {
+        "file": "laneform.pck.gz.00",
+        "bytes": 18874368,
+        "sha256": "45A2CD73B148E6603F0B0F03DA5C4BC7E327D123AD2D0AABB06F5ECB2FCD3B66"
+      },
+      {
+        "file": "laneform.pck.gz.01",
+        "bytes": 8877846,
+        "sha256": "984E4A737D6870224BF580D308174FE67927A7A48C1F6F28BC752EB79F6C7ED0"
+      }
+    ]
+  }
+}

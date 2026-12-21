@@ -1,0 +1,14 @@
+{
+  "name": "Laneform — 金星西路科目三模拟",
+  "short_name": "Laneform",
+  "description": "Real-route Subject 3 driving practice & exam simulator (Jinxing West Rd, Daxing).",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1319",
+  "theme_color": "#0b1319",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
