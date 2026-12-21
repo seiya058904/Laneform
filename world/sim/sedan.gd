@@ -10,6 +10,7 @@ const RATIO:=16.32
 const DRAG:=.5*1.205*.304*2.09
 var wheels:Array=[]
 var transmission=Transmission.new()
+var steer_return_mult := 1.0
 var throttle:=0.
 var braking:=1.
 var steer_target:=0.
@@ -124,9 +125,11 @@ func _integrate_forces(state:PhysicsDirectBodyState3D):
 	last_velocity=v
 	km+=v.length()*dt*.001
 	var ratio=absf(signed_speed)
-	var input_rate=lerpf(.54,.234,smoothstep(3.,18.,ratio)) if manual else .806
+	var input_rate=lerpf(.62,.255,smoothstep(2.5,18.,ratio)) if manual else .806
 	if absf(steer_target)<absf(steering) or steer_target*steering<0.:
-		input_rate=maxf(input_rate,.83-.016*minf(21.,ratio))
+		# Speed-sensitive pneumatic caster self-centering torque + user return preference
+		var caster_ret = lerpf(.72, 1.38, smoothstep(1.2, 14.0, ratio)) * clampf(steer_return_mult, 0.55, 1.75)
+		input_rate = maxf(input_rate, caster_ret if manual else (.83 - .016 * minf(21., ratio)))
 	steering=move_toward(steering,steer_target,input_rate*dt)
 	var curvature=tan(steering)/WHEELBASE
 	support=0

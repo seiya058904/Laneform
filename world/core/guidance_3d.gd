@@ -8,7 +8,7 @@ const ARROW_SPACING := 6.5
 
 var guide = null
 var arrow_mm: MultiMeshInstance3D = null
-var arrow_mat: ShaderMaterial = null
+var arrow_mat: StandardMaterial3D = null
 var pull_strip: MeshInstance3D = null
 var pull_mat: StandardMaterial3D = null
 var rail_l: MeshInstance3D = null
@@ -54,20 +54,13 @@ func _build_arrows():
 	st.generate_normals()
 	var mesh := st.commit()
 
-	var sh := Shader.new()
-	sh.code = """
-shader_type spatial;
-render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
-uniform vec4 base_color : source_color = vec4(0.18, 0.94, 0.69, 0.78);
-uniform float pulse_t = 0.0;
-void fragment(){
-	float wave = 0.78 + 0.22 * sin(pulse_t * 4.2);
-	ALBEDO = base_color.rgb;
-	ALPHA = base_color.a * wave;
-}
-"""
-	arrow_mat = ShaderMaterial.new()
-	arrow_mat.shader = sh
+	# Reuse StandardMaterial3D unshaded (zero extra WebGL2 custom shader program compile!)
+	arrow_mat = StandardMaterial3D.new()
+	arrow_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	arrow_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	arrow_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	arrow_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	arrow_mat.albedo_color = Color(0.18, 0.94, 0.69, 0.78)
 
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -169,7 +162,7 @@ func step(real_dt: float, s_pos: float, player_pos: Vector3, d: float, guide_lev
 	if not show_world:
 		return
 	_time += real_dt
-	arrow_mat.set_shader_parameter("pulse_t", _time)
+	var wave := 0.80 + 0.20 * sin(_time * 4.2)
 
 	# Full guide (2): 10 arrows; Slim guide (1): 5 arrows
 	var n_active := ARROW_COUNT if guide_level >= 2 else 5
@@ -194,8 +187,8 @@ func step(real_dt: float, s_pos: float, player_pos: Vector3, d: float, guide_lev
 	# High-contrast color responds clearly to active task urgency
 	var px_now := player_pos.x
 	var urgent: bool = judge.sig_dir != 0 and judge.sig_age <= 3.0
-	var col := Color(1.0, 0.67, 0.12, 0.86) if urgent else Color(0.18, 0.94, 0.69, 0.74)
-	arrow_mat.set_shader_parameter("base_color", col)
+	var col := Color(1.0, 0.67, 0.12, 0.86 * wave) if urgent else Color(0.18, 0.94, 0.69, 0.74 * wave)
+	arrow_mat.albedo_color = col
 
 	# Straight-line ±30 cm rails
 	var near_straight := (d > 0.0 and px_now >= 1720.0 and px_now <= 1890.0)

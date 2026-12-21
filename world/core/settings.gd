@@ -99,7 +99,9 @@ static func _default_data() -> Dictionary:
 			"vsync": true,
 			"fps_cap": 0,
 			"quality": 1, # 0 流畅, 1 精细, 2 极致
+			"atmosphere": 0, # 0 晴朗夏晨, 1 柔和多云, 2 午后暖阳
 			"traffic_enabled": true,
+			"traffic_mode": 1, # 0 关闭, 1 标准对向（考试公平）, 2 活跃交通（自由/练习含智能同向车流）
 		},
 		"driving": {
 			"default_camera": 1, # 1 third-person chase (beginner friendly), 0 cockpit
@@ -125,17 +127,22 @@ static func _default_data() -> Dictionary:
 			"assisted_exam_default": false,
 			"simple_mode": false,
 			"touch_mode": 0, # 0 auto (on mobile), 1 always on, 2 always off
+			"touch_scale": 1.0, # 0.8..1.25 mobile touch button scale
+			"touch_opacity": 0.85, # 0.45..1.0 mobile touch button opacity
 		},
 		"keys": DEFAULT_KEYS.duplicate(),
 	}
 
 static func _default_progress() -> Dictionary:
 	return {
-		"version": 4,
+		"version": 5,
 		"best_exam_score": -1,
+		"best_smoothness": -1,
+		"best_pull_cm": -1.0,
 		"exam_runs": 0,
 		"exam_passes": 0,
-		"segments": {}, # seg_id -> {passed: bool, best_s: float, attempts: int}
+		"segments": {}, # seg_id -> {passed: bool, best_s: float, best_score: int, attempts: int}
+		"mistakes": {}, # seg_id -> fail count (for weak-spot practice recommendations)
 		"last_segment": "S01_START",
 	}
 
@@ -152,6 +159,8 @@ func load_all(custom_settings_path: String = "", custom_progress_path: String = 
 	var pparsed = _read_json_safe(pp)
 	if pparsed is Dictionary:
 		progress["best_exam_score"] = clampi(int(pparsed.get("best_exam_score", -1)), -1, 100)
+		progress["best_smoothness"] = clampi(int(pparsed.get("best_smoothness", -1)), -1, 100)
+		progress["best_pull_cm"] = clampf(float(pparsed.get("best_pull_cm", -1.0)), -1.0, 200.0)
 		progress["exam_runs"] = maxi(0, int(pparsed.get("exam_runs", 0)))
 		progress["exam_passes"] = maxi(0, int(pparsed.get("exam_passes", 0)))
 		var segs = pparsed.get("segments", {})
@@ -163,9 +172,16 @@ func load_all(custom_settings_path: String = "", custom_progress_path: String = 
 					clean_segs[str(k)] = {
 						"passed": bool(v.get("passed", false)),
 						"best_s": maxf(0.0, float(v.get("best_s", 0.0))),
+						"best_score": clampi(int(v.get("best_score", 100 if bool(v.get("passed", false)) else 0)), 0, 100),
 						"attempts": maxi(0, int(v.get("attempts", 0))),
 					}
 			progress["segments"] = clean_segs
+		var mks = pparsed.get("mistakes", {})
+		if mks is Dictionary:
+			var clean_m := {}
+			for k in mks.keys():
+				clean_m[str(k)] = maxi(0, int(mks[k]))
+			progress["mistakes"] = clean_m
 		var ls = str(pparsed.get("last_segment", "S01_START"))
 		if ls != "":
 			progress["last_segment"] = ls
@@ -224,7 +240,10 @@ func _merge_validated(raw: Dictionary):
 		var fc := int(d.get("fps_cap", 0))
 		data["display"]["fps_cap"] = fc if fc in FPS_CAPS else 0
 		data["display"]["quality"] = clampi(int(d.get("quality", 1)), 0, 2)
-		data["display"]["traffic_enabled"] = bool(d.get("traffic_enabled", true))
+		data["display"]["atmosphere"] = clampi(int(d.get("atmosphere", 0)), 0, 2)
+		var te := bool(d.get("traffic_enabled", true))
+		data["display"]["traffic_enabled"] = te
+		data["display"]["traffic_mode"] = clampi(int(d.get("traffic_mode", 1 if te else 0)), 0, 2)
 	if raw.get("driving") is Dictionary:
 		var dr: Dictionary = raw["driving"]
 		data["driving"]["default_camera"] = 0 if int(dr.get("default_camera", 1)) == 0 else 1
@@ -247,6 +266,8 @@ func _merge_validated(raw: Dictionary):
 		data["assist"]["assisted_exam_default"] = bool(s.get("assisted_exam_default", false))
 		data["assist"]["simple_mode"] = bool(s.get("simple_mode", false))
 		data["assist"]["touch_mode"] = clampi(int(s.get("touch_mode", 0)), 0, 2)
+		data["assist"]["touch_scale"] = clampf(float(s.get("touch_scale", 1.0)), 0.80, 1.25)
+		data["assist"]["touch_opacity"] = clampf(float(s.get("touch_opacity", 0.85)), 0.45, 1.0)
 	if raw.get("keys") is Dictionary:
 		var ks: Dictionary = raw["keys"]
 		for action in DEFAULT_KEYS.keys():
@@ -255,27 +276,66 @@ func _merge_validated(raw: Dictionary):
 				if code > 0 and code != KEY_ESCAPE and code != KEY_ENTER and code != KEY_KP_ENTER:
 					data["keys"][action] = code
 
-func record_segment(seg_id: String, passed: bool, elapsed_s: float):
+func record_segment(seg_id: String, passed: bool, elapsed_s: float, score_val: int = 100, pull_gap_m: float = -1.0, smoothness: int = -1):
 	if not progress["segments"].has(seg_id):
-		progress["segments"][seg_id] = {"passed": false, "best_s": 0.0, "attempts": 0}
+		progress["segments"][seg_id] = {"passed": false, "best_s": 0.0, "best_score": 0, "attempts": 0}
 	var rec: Dictionary = progress["segments"][seg_id]
 	rec["attempts"] = int(rec["attempts"]) + 1
+	rec["best_score"] = maxi(int(rec.get("best_score", 0)), clampi(score_val, 0, 100))
 	if passed:
 		rec["passed"] = true
 		if rec["best_s"] <= 0.0 or elapsed_s < float(rec["best_s"]):
 			rec["best_s"] = snappedf(elapsed_s, 0.1)
+	else:
+		progress["mistakes"][seg_id] = int(progress["mistakes"].get(seg_id, 0)) + 1
+	if pull_gap_m >= 0.0 and pull_gap_m <= 0.50:
+		var cm := snappedf(pull_gap_m * 100.0, 0.1)
+		if float(progress["best_pull_cm"]) < 0.0 or cm < float(progress["best_pull_cm"]):
+			progress["best_pull_cm"] = cm
+	if smoothness >= 0 and smoothness > int(progress["best_smoothness"]):
+		progress["best_smoothness"] = smoothness
 	progress["last_segment"] = seg_id
 	save_progress()
 
-func record_exam(score: int, passed: bool, is_assisted: bool):
+func record_exam(score: int, passed: bool, is_assisted: bool, events_list: Array = [], pull_gap_m: float = -1.0, smoothness: int = -1):
+	for ev in events_list:
+		if not bool(ev.get("ok", true)):
+			var sref := str(ev.get("segment_id", ""))
+			if sref != "":
+				progress["mistakes"][sref] = int(progress["mistakes"].get(sref, 0)) + 1
 	if is_assisted:
+		save_progress()
 		return # Assisted exams never pollute standard simulation scores!
 	progress["exam_runs"] = int(progress["exam_runs"]) + 1
 	if passed:
 		progress["exam_passes"] = int(progress["exam_passes"]) + 1
 	if score > int(progress["best_exam_score"]):
 		progress["best_exam_score"] = score
+	if pull_gap_m >= 0.0 and pull_gap_m <= 0.50:
+		var cm := snappedf(pull_gap_m * 100.0, 0.1)
+		if float(progress["best_pull_cm"]) < 0.0 or cm < float(progress["best_pull_cm"]):
+			progress["best_pull_cm"] = cm
+	if smoothness >= 0 and smoothness > int(progress["best_smoothness"]):
+		progress["best_smoothness"] = smoothness
 	save_progress()
+
+func get_recommended_segment(segments_list: Array) -> Dictionary:
+	# Prioritize highest-mistake weak spot; otherwise first unpassed segment!
+	var worst_id := ""
+	var worst_n := 0
+	for s in segments_list:
+		var sid := str(s["id"])
+		var m := int(progress["mistakes"].get(sid, 0))
+		if m > worst_n:
+			worst_n = m
+			worst_id = sid
+	if worst_id != "" and worst_n > 0:
+		return {"id": worst_id, "reason": "薄弱环节 · 历史失误 %d 次" % worst_n}
+	for s in segments_list:
+		var sid := str(s["id"])
+		if not get_segment_passed(sid):
+			return {"id": sid, "reason": "推荐按序学习 · 尚未通过"}
+	return {"id": "", "reason": "全 9 段均已掌握，可挑战标准模拟考试"}
 
 func get_segment_passed(seg_id: String) -> bool:
 	return bool(progress["segments"].get(seg_id, {}).get("passed", false))

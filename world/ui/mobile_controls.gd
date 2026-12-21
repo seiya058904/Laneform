@@ -28,6 +28,8 @@ var look_r_on := false
 var sig_state := 0
 var hazard_state := false
 var gear_state := 1
+var touch_scale := 1.0
+var touch_opacity := 0.85
 
 # Active touch tracking: touch_index -> button_id
 var _touches: Dictionary = {}
@@ -187,6 +189,15 @@ func sync_state(p_sig: int, p_hazard: bool, p_gear: int):
 		if _hud_layer_visible:
 			queue_redraw()
 
+func set_touch_prefs(p_scale: float, p_opacity: float):
+	var ns := clampf(p_scale, 0.80, 1.25)
+	var no := clampf(p_opacity, 0.45, 1.0)
+	if absf(ns - touch_scale) > 0.01 or absf(no - touch_opacity) > 0.01:
+		touch_scale = ns
+		touch_opacity = no
+		_on_resize()
+		queue_redraw()
+
 func _on_resize():
 	var vp := get_viewport_rect().size
 	if vp.x <= 1.0 or vp.y <= 1.0:
@@ -197,44 +208,44 @@ func _on_resize():
 	if portrait_blocked:
 		clear_all()
 
-	# Ergonomic thumb-zone layout scaled for Godot expanded canvas_items (~900px logical height on phones)
-	var s := clampf(vp.y / 440.0, 1.0, 2.05)
-	var pad_l := _safe_left + 20.0 * s
-	var pad_r := _safe_right + 20.0 * s
-	var pad_b := _safe_bottom + 18.0 * s
-	var pad_t := _safe_top + 14.0 * s
+	# Ergonomic thumb-zone layout scaled for Godot expanded canvas_items + user scale preference
+	var s := clampf(vp.y / 460.0, 0.92, 1.95) * touch_scale
+	var pad_l := _safe_left + 16.0 * s
+	var pad_r := _safe_right + 16.0 * s
+	var pad_b := _safe_bottom + 14.0 * s
+	var pad_t := _safe_top + 12.0 * s
 
-	var steer_w := 102.0 * s
-	var steer_h := 104.0 * s
-	var gap := 16.0 * s
+	var steer_w := 96.0 * s
+	var steer_h := 96.0 * s
+	var gap := 14.0 * s
 	# Left thumb cluster: Steer Left / Right + Turn signals above
 	_rects["steer_l"] = Rect2(pad_l, vp.y - pad_b - steer_h, steer_w, steer_h)
 	_rects["steer_r"] = Rect2(pad_l + steer_w + gap, vp.y - pad_b - steer_h, steer_w, steer_h)
-	var sig_h := 56.0 * s
-	var sig_y := vp.y - pad_b - steer_h - 14.0 * s - sig_h
+	var sig_h := 52.0 * s
+	var sig_y := vp.y - pad_b - steer_h - 12.0 * s - sig_h
 	_rects["sig_l"] = Rect2(pad_l, sig_y, steer_w, sig_h)
 	_rects["sig_r"] = Rect2(pad_l + steer_w + gap, sig_y, steer_w, sig_h)
 
 	# Right thumb cluster: Brake / Throttle pedals + Look L/R + Hazard above
-	var gas_w := 100.0 * s
-	var gas_h := 132.0 * s
-	var brk_w := 92.0 * s
-	var brk_h := 98.0 * s
+	var gas_w := 94.0 * s
+	var gas_h := 124.0 * s
+	var brk_w := 88.0 * s
+	var brk_h := 92.0 * s
 	_rects["throttle"] = Rect2(vp.x - pad_r - gas_w, vp.y - pad_b - gas_h, gas_w, gas_h)
 	_rects["brake"] = Rect2(vp.x - pad_r - gas_w - gap - brk_w, vp.y - pad_b - brk_h, brk_w, brk_h)
-	var lk_y := vp.y - pad_b - gas_h - 14.0 * s - sig_h
-	var lk_w := 76.0 * s
+	var lk_y := vp.y - pad_b - gas_h - 12.0 * s - sig_h
+	var lk_w := 70.0 * s
 	_rects["look_r"] = Rect2(vp.x - pad_r - lk_w, lk_y, lk_w, sig_h)
-	_rects["look_l"] = Rect2(vp.x - pad_r - lk_w * 2.0 - 12.0 * s, lk_y, lk_w, sig_h)
-	_rects["hazard"] = Rect2(vp.x - pad_r - lk_w * 2.0 - 12.0 * s - 64.0 * s - 12.0 * s, lk_y, 64.0 * s, sig_h)
+	_rects["look_l"] = Rect2(vp.x - pad_r - lk_w * 2.0 - 10.0 * s, lk_y, lk_w, sig_h)
+	_rects["hazard"] = Rect2(vp.x - pad_r - lk_w * 2.0 - 10.0 * s - 60.0 * s - 10.0 * s, lk_y, 60.0 * s, sig_h)
 
 	# Top-right compact utility pills (camera / pause / fullscreen)
-	var util_h := 50.0 * s
-	var util_w := 68.0 * s
+	var util_h := 46.0 * s
+	var util_w := 64.0 * s
 	_rects["pause"] = Rect2(vp.x - pad_r - util_w, pad_t, util_w, util_h)
-	_rects["camera"] = Rect2(vp.x - pad_r - util_w * 2.0 - 12.0 * s, pad_t, util_w, util_h)
+	_rects["camera"] = Rect2(vp.x - pad_r - util_w * 2.0 - 10.0 * s, pad_t, util_w, util_h)
 	if OS.has_feature("web"):
-		_rects["fs"] = Rect2(vp.x - pad_r - util_w * 3.0 - 24.0 * s, pad_t, util_w, util_h)
+		_rects["fs"] = Rect2(vp.x - pad_r - util_w * 3.0 - 20.0 * s, pad_t, util_w, util_h)
 	else:
 		_rects.erase("fs")
 	queue_redraw()
@@ -342,13 +353,14 @@ func _is_held(id: String) -> bool:
 	return _touches.values().has(id)
 
 func _draw_pill(r: Rect2, label: String, active: bool, tint: Color, fsize: int = 16):
-	var bg := Color(tint.r, tint.g, tint.b, 0.56) if active else Color(0.055, 0.088, 0.118, 0.72)
-	var bd := tint if active else Color(tint.r, tint.g, tint.b, 0.55)
+	var op := touch_opacity
+	var bg := Color(tint.r, tint.g, tint.b, (0.58 if active else 0.0) * op) if active else Color(0.048, 0.078, 0.105, 0.68 * op)
+	var bd := Color(tint.r, tint.g, tint.b, (0.96 if active else 0.56) * op)
 	var sb := UITheme.box(bg, int(minf(r.size.x, r.size.y) * 0.24), bd, 3 if active else 2, 0, 0)
 	draw_style_box(sb, r)
-	var ink := UITheme.INK_PRIMARY
+	var ink := Color(UITheme.INK_PRIMARY.r, UITheme.INK_PRIMARY.g, UITheme.INK_PRIMARY.b, minf(1.0, op + 0.14))
 	var f := UITheme.font(700)
-	var fs := int(fsize * clampf(r.size.y / 84.0, 0.95, 1.85))
+	var fs := int(fsize * clampf(r.size.y / 84.0, 0.90, 1.75))
 	draw_string(f, Vector2(r.position.x, r.position.y + r.size.y * 0.5 + fs * 0.36), label, HORIZONTAL_ALIGNMENT_CENTER, r.size.x, fs, ink)
 
 func _draw():

@@ -32,7 +32,9 @@ signal apply_audio_now()
 signal apply_driving_now()
 signal apply_assist_now()
 signal apply_quality_now(q: int)
+signal apply_atmosphere_now(a: int)
 signal apply_traffic_now(on: bool)
+signal apply_traffic_mode_now(mode: int)
 signal request_display_change(new_disp: Dictionary)
 signal confirm_display_revert()
 signal cancel_display_revert()
@@ -73,6 +75,10 @@ var menu_first_btn: Button = null
 
 # Practice hub nodes
 var seg_grid: VBoxContainer = null
+var hub_rec_bar: PanelContainer = null
+var hub_rec_lbl: Label = null
+var hub_rec_btn: Button = null
+var _rec_seg_id := ""
 var hub_map = null
 var hub_title: Label = null
 var hub_goal: Label = null
@@ -415,7 +421,7 @@ func _build_main_menu():
 	rail.add_theme_constant_override("separation", 18)
 	wrap.add_child(rail)
 
-	var badge := UITheme.label("LANEFORM  ·  SUBJECT 3 DRIVING SIMULATOR", 12, UITheme.ACCENT, 700)
+	var badge := UITheme.label("LANEFORM V5  ·  REAL-ROUTE DRIVING SIMULATOR", 12, UITheme.ACCENT, 700)
 	rail.add_child(badge)
 
 	var title := UITheme.label("Laneform", 56, UITheme.INK_PRIMARY, 700)
@@ -494,12 +500,19 @@ func _refresh_main_menu():
 	if settings == null or menu_best_lbl == null:
 		return
 	var best: int = int(settings.progress.get("best_exam_score", -1))
+	var best_pull: float = float(settings.progress.get("best_pull_cm", -1.0))
+	var best_sm: int = int(settings.progress.get("best_smoothness", -1))
 	var passed_segs := 0
 	for s in segments:
 		if settings.get_segment_passed(str(s["id"])):
 			passed_segs += 1
-	var best_txt := ("模拟考试最高分：%d 分（标准模式）" % best) if best >= 0 else "尚未完成标准模拟考试"
-	menu_best_lbl.text = "%s   ·   分段已通过：%d / %d" % [best_txt, passed_segs, segments.size()]
+	var best_txt := ("模拟考试最高分：%d 分" % best) if best >= 0 else "尚未完成标准模拟考试"
+	var extra_parts := ["分段已通过：%d / %d" % [passed_segs, segments.size()]]
+	if best_pull >= 0.0:
+		extra_parts.append("最佳靠边：%.1f cm" % best_pull)
+	if best_sm >= 0:
+		extra_parts.append("最高平顺度：%d" % best_sm)
+	menu_best_lbl.text = "%s   ·   %s" % [best_txt, "   ·   ".join(extra_parts)]
 
 # === PRACTICE HUB ===
 func _build_practice_hub():
@@ -573,6 +586,25 @@ func _build_practice_hub():
 	_wire_btn(b_free, func(): start_free_drive.emit())
 	header.add_child(b_free)
 
+	# Weak-spot / next recommended training strip
+	hub_rec_bar = PanelContainer.new()
+	hub_rec_bar.add_theme_stylebox_override("panel", UITheme.box(Color(0.075, 0.145, 0.135, 0.72), 10, Color(0.176, 0.831, 0.627, 0.45), 1, 16, 9))
+	var rhb := HBoxContainer.new()
+	rhb.add_theme_constant_override("separation", 12)
+	hub_rec_lbl = UITheme.label("", 13, UITheme.INK_PRIMARY, 600)
+	hub_rec_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	rhb.add_child(hub_rec_lbl)
+	hub_rec_btn = Button.new()
+	hub_rec_btn.text = "立即强化"
+	UITheme.style_button(hub_rec_btn, "primary", 13, 14, 6)
+	_wire_btn(hub_rec_btn, func():
+		if _rec_seg_id != "":
+			start_segment.emit(_rec_seg_id, false)
+	)
+	rhb.add_child(hub_rec_btn)
+	hub_rec_bar.add_child(rhb)
+	vbox.add_child(hub_rec_bar)
+
 	# Main split: Segment list (left) | Live route map & segment detail (right)
 	var split := HBoxContainer.new()
 	split.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -643,6 +675,20 @@ func _build_practice_hub():
 func _refresh_practice_hub():
 	for c in seg_grid.get_children():
 		c.queue_free()
+	if settings != null and hub_rec_bar != null:
+		var rec: Dictionary = settings.get_recommended_segment(segments)
+		_rec_seg_id = str(rec.get("id", ""))
+		if _rec_seg_id != "":
+			var rname := _rec_seg_id
+			for seg in segments:
+				if str(seg["id"]) == _rec_seg_id:
+					rname = str(seg["name"])
+					break
+			hub_rec_lbl.text = "推荐训练：%s（%s）" % [rname, str(rec.get("reason", ""))]
+			hub_rec_btn.visible = true
+		else:
+			hub_rec_lbl.text = str(rec.get("reason", ""))
+			hub_rec_btn.visible = false
 	var completed_ranges: Array = []
 	var selected_seg: Dictionary = segments[0] if segments.size() > 0 else {}
 	for i in segments.size():
@@ -1048,7 +1094,7 @@ func _build_tab_display():
 
 	var opt_q := OptionButton.new()
 	opt_q.custom_minimum_size = Vector2(210, 36)
-	var q_labels: Array = ["流畅（省电 / 轻阴影）", "精细（推荐 / 标准阴影）", "高画质（远距阴影）"] if OS.has_feature("web") else ["流畅（省电 / FXAA）", "精细（推荐 / MSAA 2×）", "极致（MSAA 4× / SSIL）"]
+	var q_labels: Array = ["流畅（省电 / 轻阴影）", "精细（推荐 / 标准阴影）", "高画质（远距阴影）"] if OS.has_feature("web") else ["流畅（省电 / FXAA）", "精细（等画质基准 / MSAA 2×）", "极致（影视光影 / MSAA 4× / SSIL+SSR）"]
 	for n in q_labels:
 		opt_q.add_item(n)
 	opt_q.selected = int(d["quality"])
@@ -1058,16 +1104,34 @@ func _build_tab_display():
 		apply_quality_now.emit(idx)
 		settings.save_settings()
 	)
-	_add_setting_row("画质预设", "保留 V3 分层网格与后视镜轮询优化（即时生效）", opt_q)
+	_add_setting_row("画质预设", "保留分层网格与后视镜轮询优化，精细档支持同条件性能对照（即时生效）", opt_q)
 
-	var cb_tr := CheckButton.new()
-	cb_tr.button_pressed = bool(d.get("traffic_enabled", true))
-	cb_tr.toggled.connect(func(on: bool):
-		settings.data["display"]["traffic_enabled"] = on
-		apply_traffic_now.emit(on)
+	var opt_atm := OptionButton.new()
+	opt_atm.custom_minimum_size = Vector2(210, 36)
+	for n in ["晴朗夏晨（默认实景）", "柔和多云（原版风格）", "午后暖阳（金色余晖）"]:
+		opt_atm.add_item(n)
+	opt_atm.selected = int(d.get("atmosphere", 0))
+	opt_atm.item_selected.connect(func(idx: int):
+		settings.data["display"]["atmosphere"] = idx
+		pending_disp["atmosphere"] = idx
+		apply_atmosphere_now.emit(idx)
 		settings.save_settings()
 	)
-	_add_setting_row("对向动态车流", "在对向车道行驶的氛围车辆，不影响本车道考试公平性", cb_tr)
+	_add_setting_row("天气与光照氛围", "基于 CC0 真实天空光照，不影响科目三标准考试规则（即时生效）", opt_atm)
+
+	var opt_tr := OptionButton.new()
+	opt_tr.custom_minimum_size = Vector2(210, 36)
+	for n in ["关闭车流", "标准对向（考试公平）", "活跃交通（自由/练习含智能同向车）"]:
+		opt_tr.add_item(n)
+	var cur_tm := int(d.get("traffic_mode", 1 if bool(d.get("traffic_enabled", true)) else 0))
+	opt_tr.selected = cur_tm
+	opt_tr.item_selected.connect(func(idx: int):
+		settings.data["display"]["traffic_mode"] = idx
+		settings.data["display"]["traffic_enabled"] = idx > 0
+		apply_traffic_mode_now.emit(idx)
+		settings.save_settings()
+	)
+	_add_setting_row("道路车流模拟", "含红绿灯礼让与车距保持；标准模拟考试始终强制隔离同向干扰", opt_tr)
 
 	if not OS.has_feature("web"):
 		var apply_row := HBoxContainer.new()
@@ -1238,6 +1302,18 @@ func _build_tab_assist():
 		settings.save_settings()
 	)
 	_add_setting_row("移动端触控控件", "桌面端默认关闭；手机或平板横屏自动启用双拇指操作", opt_tm)
+
+	_add_setting_row("触控按钮尺寸", "按手型微调手机横屏方向与踏板按键大小（80%–125%）", _add_slider(float(s.get("touch_scale", 1.0)) * 100.0, 80.0, 125.0, 5.0, "%d%%", func(v):
+		settings.data["assist"]["touch_scale"] = v / 100.0
+		apply_assist_now.emit()
+		settings.save_settings()
+	))
+
+	_add_setting_row("触控按钮透明度", "降低透明度可获得更通透的道路视野（45%–100%）", _add_slider(float(s.get("touch_opacity", 0.85)) * 100.0, 45.0, 100.0, 5.0, "%d%%", func(v):
+		settings.data["assist"]["touch_opacity"] = v / 100.0
+		apply_assist_now.emit()
+		settings.save_settings()
+	))
 
 # === DISPLAY REVERT BANNER ===
 func _build_revert_banner():
@@ -1703,37 +1779,56 @@ func update_hud(real_dt: float, st: Dictionary):
 		progress_lbl.visible = not touch_on
 		mini_keys_lbl.visible = not touch_on
 		mini_keys_lbl.text = "[%s] 视角 · [%s] 重试 · [Esc] 暂停" % [settings.key_name("camera_toggle"), settings.key_name("retry")]
-	# Position speed cluster at clean bottom-center when mobile controls are active (zero pedal overlap!)
+	# Position speed cluster & subtitles cleanly with zero overlap on Mobile AND Cockpit!
+	var cam_m: int = int(st.get("cam_mode", 1))
 	if touch_on:
+		# Mobile landscape: tuck compact speedometer at bottom-center; move subtitles cleanly near top below action card so center road stays 100% clear!
 		speed_gauge.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
 		speed_gauge.grow_horizontal = Control.GROW_DIRECTION_BOTH
 		speed_gauge.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		speed_gauge.offset_left = -104
-		speed_gauge.offset_right = 104
-		speed_gauge.offset_top = -196
-		speed_gauge.offset_bottom = -8
-		subtitle_panel.offset_bottom = -208
-		start_tip_panel.offset_bottom = -266
+		speed_gauge.offset_left = -82
+		speed_gauge.offset_right = 82
+		speed_gauge.offset_top = -152
+		speed_gauge.offset_bottom = -6
+		subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+		subtitle_panel.grow_vertical = Control.GROW_DIRECTION_END
+		subtitle_panel.offset_top = 152 if action_card.visible else 22
+		subtitle_panel.offset_bottom = subtitle_panel.offset_top + 42
+		# Never stack start_tip over subtitle/car on phone screens!
+		if subtitle_panel.visible:
+			start_tip_panel.visible = false
+		else:
+			start_tip_panel.set_anchors_preset(Control.PRESET_CENTER_TOP)
+			start_tip_panel.grow_vertical = Control.GROW_DIRECTION_END
+			start_tip_panel.offset_top = 152 if action_card.visible else 22
 		pull_radar.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 		pull_radar.offset_left = -246
 		pull_radar.offset_right = -20
 		pull_radar.offset_top = 152
 		pull_radar.offset_bottom = 238
 	else:
+		# Desktop: sleek lower-right cluster (compact 156px in cockpit mode so dashboard exam monitor stays clear!)
+		var sg_w := 156 if cam_m == 0 else 204
+		var sg_h := 156 if cam_m == 0 else 206
 		speed_gauge.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		speed_gauge.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 		speed_gauge.grow_vertical = Control.GROW_DIRECTION_BEGIN
-		speed_gauge.offset_left = -226
-		speed_gauge.offset_right = -18
-		speed_gauge.offset_top = -222
-		speed_gauge.offset_bottom = -12
-		subtitle_panel.offset_bottom = -24
-		start_tip_panel.offset_bottom = -96
+		speed_gauge.offset_left = -(sg_w + 14)
+		speed_gauge.offset_right = -14
+		speed_gauge.offset_top = -(sg_h + 10)
+		speed_gauge.offset_bottom = -10
+		subtitle_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		subtitle_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		subtitle_panel.offset_top = -64
+		subtitle_panel.offset_bottom = -22
+		start_tip_panel.set_anchors_preset(Control.PRESET_CENTER_BOTTOM)
+		start_tip_panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+		start_tip_panel.offset_bottom = -92
 		pull_radar.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
 		pull_radar.offset_left = -246
-		pull_radar.offset_right = -20
-		pull_radar.offset_top = -316
-		pull_radar.offset_bottom = -230
+		pull_radar.offset_right = -16
+		pull_radar.offset_top = -(sg_h + 104)
+		pull_radar.offset_bottom = -(sg_h + 18)
 
 # === RESULT SCREEN ===
 func _build_result_screen():
@@ -1848,9 +1943,11 @@ func show_result(summary: Dictionary, is_seg: bool, has_next_seg: bool, hazard_p
 	result_score_lbl.add_theme_color_override("font_color", UITheme.ACCENT if passed else UITheme.DANGER)
 	var gap: float = float(summary.get("pull_gap_m", -1.0))
 	var gap_txt := ("%.1f cm" % (gap * 100.0)) if gap >= -0.99 else "—"
-	result_meta_lbl.text = "通过项：%d   未通过项：%d   45km/h 最长保持：%.1f s   靠边边距：%s" % [
+	var sm_val: int = int(summary.get("smoothness", 100))
+	result_meta_lbl.text = "通过项：%d   未通过项：%d   驾驶平顺度：%d / 100   45km/h 最长：%.1f s   靠边边距：%s" % [
 		int(summary.get("passed_items", 0)),
 		int(summary.get("failed_items", 0)),
+		sm_val,
 		float(summary.get("hold45_best_s", 0.0)),
 		gap_txt
 	]
@@ -1883,7 +1980,7 @@ func show_result(summary: Dictionary, is_seg: bool, has_next_seg: bool, hazard_p
 			str(ev.get("msg", "")),
 			"" if ok else ("  (-%d)" % int(ev.get("deduct", 0)))
 		])
-		var l1 := UITheme.label(("✓ " if ok else "✗ ") + title_s, 14, UITheme.ACCENT if ok else UITheme.DANGER, 600)
+		var l1 := UITheme.label(("✓ " if ok else "× ") + title_s, 14, UITheme.ACCENT if ok else UITheme.DANGER, 600)
 		l1.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 		info.add_child(l1)
 		if not ok and str(ev.get("expected", "")) != "":

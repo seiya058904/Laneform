@@ -131,6 +131,17 @@ var demo_mode := false
 # Simple mode (practice & assisted exam ONLY; strictly forced false in standard exam!)
 var relaxed_look := false
 
+# Hardened pre-zone rolling speed reference (prevents accelerate-inside-zone exploit)
+var _pre_zone_speed := 0.0
+# Informational driving smoothness / comfort index (0..100, never alters official exam score)
+var smoothness_penalty := 0.0
+var harsh_brake_count := 0
+var harsh_steer_count := 0
+var _prev_ax := 0.0
+var _harsh_brk_cd := -10.0
+var _harsh_lat_cd := -10.0
+var _drive_active_t := 0.0
+
 func set_relaxed_look(on: bool):
 	relaxed_look = on and (not exam_mode or assisted_exam)
 
@@ -212,6 +223,14 @@ func reset(is_exam: bool, is_demo: bool = false, is_assisted: bool = false):
 	callout_t = -100.0
 	active_task = "准备起步"
 	active_dist_m = -1.0
+	_pre_zone_speed = 0.0
+	smoothness_penalty = 0.0
+	harsh_brake_count = 0
+	harsh_steer_count = 0
+	_prev_ax = 0.0
+	_harsh_brk_cd = -10.0
+	_harsh_lat_cd = -10.0
+	_drive_active_t = 0.0
 
 func configure_segment(seg: Dictionary):
 	reset(false, false, false)
@@ -320,7 +339,7 @@ func _record(id: String, ok: bool, msg: String, deduct: int = 0, is_fatal: bool 
 			"expected": expected, "actual": actual, "segment_id": seg_ref,
 			"x": snappedf(_cur_pos.x, 0.1), "z": snappedf(_cur_pos.z, 0.1),
 		})
-		last_feedback = "✗ " + msg + (" (-%d)" % d_val if d_val > 0 else "")
+		last_feedback = "× " + msg + (" (-%d)" % d_val if d_val > 0 else "")
 		last_feedback_ok = false
 		last_feedback_t = sim_t
 		if not demo_mode and not finished:
@@ -349,11 +368,16 @@ func _voice(msg: String, clip: String = "", prio: int = 1):
 
 func _ensure_win(id: String, speed: float) -> Dictionary:
 	if not win.has(id):
+		# Lock reference speed at zone entry (allowing slight pre-entry braking carryover up to +2.2 m/s,
+		# but strictly preventing inside-zone acceleration from inflating peak_speed!)
+		var ref_s := maxf(speed, minf(_pre_zone_speed, speed + 2.2))
 		win[id] = {
 			"entered": true,
 			"entry_speed": speed,
-			"peak_speed": speed,
+			"ref_speed": ref_s,
+			"peak_speed": ref_s,
 			"min_speed": speed,
+			"last_speed": speed,
 			"max_drop_frac": 0.0,
 			"braked": false,
 			"max_decel": 0.0,
@@ -371,14 +395,14 @@ func _update_approach(id: String, speed: float, decel: float, braking: bool, loo
 	var w = _ensure_win(id, speed)
 	if w["done"]:
 		return w
-	if speed > float(w["peak_speed"]):
-		w["peak_speed"] = speed
+	w["last_speed"] = speed
 	w["min_speed"] = minf(float(w["min_speed"]), speed)
-	var pk: float = float(w["peak_speed"])
-	if pk > 0.5:
-		w["max_drop_frac"] = maxf(float(w["max_drop_frac"]), (pk - speed) / pk)
+	# Strictly measure speed drop against locked entry ref_speed (never inflated by in-zone acceleration!)
+	var ref_s: float = float(w.get("ref_speed", w["entry_speed"]))
+	if ref_s > 0.5:
+		w["max_drop_frac"] = maxf(float(w["max_drop_frac"]), clampf((ref_s - speed) / ref_s, 0.0, 1.0))
 	w["max_decel"] = maxf(float(w["max_decel"]), decel)
-	if braking and (decel >= 0.25 or pk - speed >= 0.25 or speed <= 2.8):
+	if braking and (decel >= 0.25 or ref_s - speed >= 0.20 or speed <= 3.0):
 		w["braked"] = true
 	if look_l_now:
 		w["look_l"] = true
@@ -393,14 +417,18 @@ func _update_approach(id: String, speed: float, decel: float, braking: bool, loo
 	return w
 
 func _check_brake_pass(id: String, w: Dictionary) -> bool:
-	var pk: float = float(w.get("peak_speed", w.get("entry_speed", 0.0)))
-	var min_s: float = float(w.get("min_speed", pk))
-	# Already creeping at very low speed (<= 10.8 km/h): gentle brake tap or <= 8 km/h is fair & passes.
-	if pk <= 3.0:
-		return bool(w.get("braked", false)) or min_s <= 2.2
+	var ref_s: float = float(w.get("ref_speed", w.get("entry_speed", 0.0)))
+	var min_s: float = float(w.get("min_speed", ref_s))
+	var exit_s: float = float(w.get("last_speed", min_s))
+	var did_brake: bool = bool(w.get("braked", false))
+	# Even at low creeping speed (<= 10.8 km/h), require a genuine brake pedal tap so brake lights show!
+	if ref_s <= 3.0:
+		return did_brake and exit_s <= 3.1
 	var min_frac: float = float(_rule_val(id, "min_drop_frac", 0.35))
 	var max_frac: float = float(w.get("max_drop_frac", 0.0))
-	return bool(w.get("braked", false)) and (max_frac >= min_frac or min_s <= 3.5)
+	# Prevent exit re-acceleration gaming (braking briefly then flooring back above entry speed across the line!)
+	var exit_safe: bool = exit_s <= maxf(ref_s * 0.94, 4.2)
+	return did_brake and exit_safe and (max_frac >= min_frac or min_s <= 3.5)
 
 func _check_blink_strict(req_dir: int, min_gt_s: float = 3.0) -> bool:
 	return sig_dir == req_dir and sig_age > min_gt_s
@@ -410,6 +438,20 @@ func lane_of(d: float) -> int:
 	if absf(d) < 1.55 or absf(d) > 12.6:
 		return 0
 	return clampi(1 + floori((absf(d) - 1.51) / 3.55), 1, 3)
+
+func lane_of_stable(d: float, prev_l: int) -> int:
+	# ±0.14 m hysteresis around painted lane dividers (5.06 m / 8.61 m) avoids jitter false-fails
+	var raw := lane_of(d)
+	if raw == prev_l or prev_l <= 0 or raw <= 0:
+		return raw
+	var ad := absf(d)
+	var div := 5.06 if (mini(raw, prev_l) == 1) else 8.61
+	if absf(ad - div) < 0.14:
+		return prev_l
+	return raw
+
+func smoothness_score() -> int:
+	return clampi(roundi(100.0 - smoothness_penalty), 0, 100)
 
 func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float, d: float, gear: int, braking_val: float, look_l_now: bool, look_r_now: bool, signal_phase: int, contact_type: String, contact_impulse: float):
 	if not active or dt <= 0.0:
@@ -436,10 +478,36 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 	_cur_speed = speed
 	_cur_s = s_pos
 	_cur_phase = signal_phase
-	var cur_lane := lane_of(d)
+	var cur_lane := lane_of_stable(d, prev_lane) if has_prev else lane_of(d)
 	var braking := braking_val > 0.08
 	var decel := (prev_speed - speed) / dt if has_prev else 0.0
 	var outbound := cos(yaw) >= -0.25 if (x > 135.0 and z < 55.0) else true
+
+	# Update rolling pre-zone reference speed (slowly tracks cruise speed before braking into zones)
+	if not has_prev:
+		_pre_zone_speed = speed
+	elif speed > _pre_zone_speed:
+		_pre_zone_speed = lerpf(_pre_zone_speed, speed, 1.0 - exp(-dt * 2.2))
+	else:
+		_pre_zone_speed = lerpf(_pre_zone_speed, speed, 1.0 - exp(-dt * 0.55))
+
+	# Track informational smoothness / comfort score (harsh braking & lateral jolt)
+	if has_prev and speed > 1.2:
+		_drive_active_t += dt
+		var ax_now := (speed - prev_speed) / dt
+		var dyaw := wrapf(yaw - prev_yaw, -PI, PI) / dt
+		var lat_acc := absf(speed * dyaw)
+		if ax_now < -5.8 and sim_t > _harsh_brk_cd:
+			harsh_brake_count += 1
+			smoothness_penalty = minf(60.0, smoothness_penalty + 4.5)
+			_harsh_brk_cd = sim_t + 1.8
+		elif absf(ax_now - _prev_ax) / dt > 22.0 and braking and sim_t > _harsh_brk_cd:
+			smoothness_penalty = minf(60.0, smoothness_penalty + 1.2)
+		if lat_acc > 4.4 and sim_t > _harsh_lat_cd:
+			harsh_steer_count += 1
+			smoothness_penalty = minf(60.0, smoothness_penalty + 3.5)
+			_harsh_lat_cd = sim_t + 1.8
+		_prev_ax = lerpf(_prev_ax, ax_now, 1.0 - exp(-dt * 10.0))
 
 	if sig_dir != 0:
 		sig_age = maxf(0.0, sim_t - sig_start_t)
@@ -468,12 +536,12 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 		_record("R02_COLLISION", false, "发生碰撞（%s）" % contact_type, 100, true, "零碰撞", contact_type)
 		collision_cooldown = sim_t + 2.5
 
-	# R03: Continuous >= 45 km/h for >= 5.0 s (training experience / simulator rule)
+	# R03: Continuous >= 45 km/h for >= 5.0 s (training experience / simulator rule; forward gear only!)
 	if _rule_enabled("R03_SPEED_45_5S"):
 		var hold_kph := float(_rule_val("R03_SPEED_45_5S", "min_kph", 45.0))
 		var hold_dur := float(_rule_val("R03_SPEED_45_5S", "min_duration_s", 5.0))
 		if not hold45_passed:
-			if kph >= hold_kph:
+			if gear > 0 and speed_signed * 3.6 >= hold_kph:
 				hold45_streak += dt
 				hold45_best = maxf(hold45_best, hold45_streak)
 				if hold45_streak >= hold_dur:
@@ -636,7 +704,7 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 				score = maxi(0, score - 100)
 				failed = true
 				states["R10_LANE_CHANGE"] = "failed"
-				last_feedback = "✗ " + msg + " (-100)"
+				last_feedback = "× " + msg + " (-100)"
 				last_feedback_ok = false
 				last_feedback_t = sim_t
 				if not demo_mode:
@@ -1010,5 +1078,8 @@ func summary() -> Dictionary:
 		"hold45_best_s": snappedf(hold45_best, 0.01),
 		"hold45_ok": hold45_passed,
 		"pull_gap_m": snappedf(pull_gap, 0.001) if pull_gap >= -1.0 else -1.0,
+		"smoothness": smoothness_score(),
+		"harsh_brakes": harsh_brake_count,
+		"harsh_steers": harsh_steer_count,
 		"events": events,
 	}

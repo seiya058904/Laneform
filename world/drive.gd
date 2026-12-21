@@ -55,12 +55,17 @@ var gear := 1
 var finished := false
 var result_shown := false
 var beams := false
-var arm := 7.32
+var arm := 6.68
 var orbit := 0.0
 var pitch := 0.275
 var rise := 0.0
 var aerial := 34.0
 var follow_yaw := 0.0
+var _cam_steer_lead := 0.0
+var _cam_accel_lag := 0.0
+var _head_nod := 0.0
+var _head_sway := 0.0
+var _steer_input := 0.0
 var head := 0.0
 var demo_head_target := 0.0
 var demo_start_hold := 0.0
@@ -99,6 +104,7 @@ func _ready():
 	add_child(hud)
 	add_child(settings)
 	add_child(audio_rig)
+	add_child(light)
 	add_child(district)
 	if OS.has_feature("web"):
 		# Prevent 120Hz x 20-step death spiral on single-threaded browser WASM; yield smoothly while building!
@@ -106,10 +112,10 @@ func _ready():
 		set_physics_process(false)
 		Engine.physics_ticks_per_second = 60
 		Engine.max_physics_steps_per_frame = 4
+		district.visible = false
 		await district.build_async(get_tree(), Callable(self, "_web_progress"))
 	else:
 		district.build()
-	add_child(light)
 	add_child(car)
 	add_child(body)
 	body.construct()
@@ -127,17 +133,7 @@ func _ready():
 	sweep.shape.radius = 0.213
 	sweep.collision_mask = 1 | 2 | 4 | 16
 	driver.signal_check = Callable(self, "_demo_signal_speed")
-	for signum in [-1, 1]:
-		var lamp := SpotLight3D.new()
-		body.add_child(lamp)
-		lamp.position = Vector3(2.109, 0.598, 0.566 * signum)
-		lamp.rotation_degrees = Vector3(-4, -90, 0)
-		lamp.spot_range = 36.0
-		lamp.spot_angle = 29.0
-		lamp.light_energy = 3.2
-		lamp.light_color = Color("ffedcb")
-		lamp.visible = false
-		lamps.append(lamp)
+	# Headlight SpotLight3Ds are instantiated lazily on first toggle (saves WebGL2 SpotLight shader permutations on cold boot!)
 
 	# Build UI and connect signals
 	add_child(ui)
@@ -154,7 +150,7 @@ func _ready():
 	# Sensible mobile-web performance tier on first launch (never downgrades Windows!)
 	if OS.has_feature("web") and mobile_ui.is_mobile_env and not FileAccess.file_exists(settings.SETTINGS_PATH):
 		settings.data["display"]["quality"] = 0
-		settings.data["display"]["traffic_enabled"] = false
+		settings.data["display"]["traffic_mode"] = 1
 	_connect_ui()
 	_apply_all_settings()
 
@@ -166,6 +162,8 @@ func _ready():
 
 	_last_frame_usec = Time.get_ticks_usec()
 	_enter_main_menu()
+	if OS.has_feature("web"):
+		await _prewarm_web_shaders()
 	_world_ready = true
 	set_process(true)
 	set_physics_process(true)
@@ -174,6 +172,27 @@ func _ready():
 	if OS.has_feature("web"):
 		call_deferred("_notify_web_ready")
 	print("JINXING READY ", Time.get_ticks_msec(), " ms")
+
+func _ensure_headlamps():
+	if not lamps.is_empty():
+		return
+	for signum in [-1, 1]:
+		var lamp := SpotLight3D.new()
+		body.add_child(lamp)
+		lamp.position = Vector3(2.109, 0.598, 0.566 * signum)
+		lamp.rotation_degrees = Vector3(-4, -90, 0)
+		lamp.spot_range = 36.0
+		lamp.spot_angle = 29.0
+		lamp.light_energy = 3.2
+		lamp.light_color = Color("ffedcb")
+		lamp.visible = beams
+		lamps.append(lamp)
+
+func _prewarm_web_shaders():
+	# Reveal the real scene layers progressively across 4 frames (ground -> architecture -> foliage -> props).
+	# Compiles ONLY the exact on-screen ArrayMesh/MultiMesh shader permutations with ZERO duplicate
+	# QuadMesh shaders and ZERO off-screen overhead on cached reloads or SwiftShader!
+	await district.reveal_layers_async(get_tree(), Callable(self, "_web_progress"))
 
 func _web_progress(frac: float, msg: String):
 	if not OS.has_feature("web"):
@@ -219,7 +238,11 @@ func _connect_ui():
 		light.quality(q)
 		mirrors.quality = q
 	)
+	ui.apply_atmosphere_now.connect(func(a: int):
+		light.set_atmosphere(a)
+	)
 	ui.apply_traffic_now.connect(func(on: bool): traffic.set_enabled(on))
+	ui.apply_traffic_mode_now.connect(func(m: int): traffic.set_mode(m))
 	ui.request_display_change.connect(func(new_disp: Dictionary): settings.begin_display_change(new_disp, get_window()))
 	ui.confirm_display_revert.connect(func():
 		settings.confirm_display_change()
@@ -243,13 +266,21 @@ func _sync_judge_mode():
 		judge.set_relaxed_look(false)
 	else:
 		judge.set_relaxed_look(bool(settings.data["assist"].get("simple_mode", false)))
+	if traffic != null:
+		traffic.set_exam_safe(play_mode == PlayMode.EXAM or play_mode == PlayMode.DEMO)
 
 func _apply_all_settings():
 	audio_rig.apply_volumes(settings.data["audio"])
 	var q: int = int(settings.data["display"]["quality"])
+	light.set_atmosphere(int(settings.data["display"].get("atmosphere", 0)))
 	light.quality(q)
 	mirrors.quality = q
-	traffic.set_enabled(bool(settings.data["display"].get("traffic_enabled", true)))
+	var tm_mode: int = int(settings.data["display"].get("traffic_mode", 1 if bool(settings.data["display"].get("traffic_enabled", true)) else 0))
+	traffic.set_mode(tm_mode)
+	mobile_ui.set_touch_prefs(
+		float(settings.data["assist"].get("touch_scale", 1.0)),
+		float(settings.data["assist"].get("touch_opacity", 0.85))
+	)
 	judge.set_key_labels(settings.key_labels_dict())
 	_sync_judge_mode()
 	ui.apply_assist_prefs()
@@ -519,6 +550,11 @@ func jump(t: float):
 	_rev_wait_release = false
 	_throttle_smooth = 0.0
 	_brake_smooth = 0.0
+	_steer_input = 0.0
+	_cam_steer_lead = 0.0
+	_cam_accel_lag = 0.0
+	_head_nod = 0.0
+	_head_sway = 0.0
 	_last_feedback_seen_t = -100.0
 	follow_yaw = car.heading()
 	orbit = 0.0
@@ -581,13 +617,13 @@ func _demo_look_bias(x: float, z: float, d: float, s_pos: float) -> float:
 	return 0.0
 
 static func _demo_brake_tap(x: float, z: float, d: float, v: float) -> float:
-	if v < 1.6: return 0.0
-	if x >= 105.0 and x <= 118.0 and z > 240.0: return 0.16
-	if x >= 84.0 and x <= 103.0 and z >= 95.0 and z <= 110.0: return 0.16
-	if x >= 84.0 and x <= 103.0 and z >= 62.0 and z <= 75.0: return 0.16
+	if v < 1.2: return 0.0
+	if x >= 104.5 and x <= 118.0 and z > 240.0: return 0.22
+	if x >= 84.0 and x <= 103.0 and z >= 93.0 and z <= 112.0: return 0.22
+	if x >= 84.0 and x <= 103.0 and z >= 60.0 and z <= 76.0: return 0.22
 	if d > 0.0 and d < 12.6:
 		for xl in [429.27, 1131.0, 1326.0]:
-			if x >= xl - 25.0 and x <= xl - 8.0: return 0.18
+			if x >= xl - 26.0 and x <= xl - 3.0: return 0.24
 	return 0.0
 
 func _physics_process(dt: float):
@@ -637,7 +673,7 @@ func _physics_process(dt: float):
 	else:
 		_step_human_controls(dt, x, z, d, look_l_now, look_r_now)
 
-	traffic.step(dt, car.position)
+	traffic.step(dt, car.position, phases[0], speed)
 	if car.position.y < -16.0 or absf(car.position.z) > 1580.0 or car.position.x < -1300.0 or car.position.x > 3290.0:
 		jump(checkpoint)
 
@@ -696,21 +732,28 @@ func _step_human_controls(dt: float, x: float, z: float, d: float, look_l_now: b
 	if thr_cmd > 0.0:
 		_on_hold = false
 
-	# Progressive keyboard pedal shaping so learners can modulate speed smoothly (<=30, 45, light brake tap!)
-	_throttle_smooth = lerpf(_throttle_smooth, thr_cmd, 1.0 - exp(-dt * (5.2 * thr_resp if thr_cmd > _throttle_smooth else 10.5)))
-	_brake_smooth = lerpf(_brake_smooth, brk_cmd, 1.0 - exp(-dt * (6.2 * brk_resp if brk_cmd > _brake_smooth else 12.0)))
+	# Progressive quadratic-blended pedal shaping: ultra-controllable low speed (<=30, pull-over) + crisp braking
+	_throttle_smooth = lerpf(_throttle_smooth, thr_cmd, 1.0 - exp(-dt * (5.0 * thr_resp if thr_cmd > _throttle_smooth else 11.5)))
+	_brake_smooth = lerpf(_brake_smooth, brk_cmd, 1.0 - exp(-dt * (6.8 * brk_resp if brk_cmd > _brake_smooth else 12.5)))
+	var thr_shaped := clampf((0.46 * _throttle_smooth + 0.54 * _throttle_smooth * _throttle_smooth) * 0.78, 0.0, 0.84)
+	var brk_shaped := 1.0 if want_hb else clampf((0.55 * _brake_smooth + 0.45 * _brake_smooth * _brake_smooth) * 0.70, 0.0, 0.92)
 
+	# Progressive non-linear keyboard/touch steering (single source of truth via sedan.gd caster return!):
+	# Gentle initial ramp for +/-30 cm straight-line micro-corrections, smoothly accelerating to full lock for turns.
 	var side_kb: float = float(int(settings.is_action_pressed("steer_right")) - int(settings.is_action_pressed("steer_left")))
 	var side: float = mobile_ui.steer_val if absf(mobile_ui.steer_val) > 0.01 else side_kb
-	var limit := clampf(0.588 / (1.0 + speed * speed * 0.021), 0.061, car.MAX_STEER)
-	var steer_goal := side * limit * steer_sens
-	if side == 0.0:
-		car.steering = move_toward(car.steering, 0.0, (0.95 * steer_ret) * dt)
-	car.command(
-		clampf(_throttle_smooth * 0.72, 0.0, 0.82),
-		1.0 if want_hb else clampf(_brake_smooth * 0.62, 0.0, 0.90),
-		steer_goal
-	)
+	if absf(side) > 0.01:
+		var ramp_spd := (2.6 + 2.8 * absf(_steer_input)) * steer_sens
+		if side * _steer_input < 0.0:
+			ramp_spd *= 2.1
+		_steer_input = move_toward(_steer_input, clampf(side, -1.0, 1.0), ramp_spd * dt)
+	else:
+		_steer_input = move_toward(_steer_input, 0.0, (4.8 * steer_ret) * dt)
+	var shaped_side: float = signf(_steer_input) * (0.36 * absf(_steer_input) + 0.64 * _steer_input * _steer_input)
+	var limit := clampf(0.588 / (1.0 + speed * speed * 0.0195), 0.068, car.MAX_STEER)
+	car.steer_return_mult = steer_ret
+	var steer_goal := shaped_side * limit * clampf(steer_sens, 0.6, 1.6)
+	car.command(thr_shaped, brk_shaped, steer_goal)
 
 	if practice:
 		judge.set_signal(0 if hazard else sig)
@@ -732,9 +775,9 @@ func _step_human_controls(dt: float, x: float, z: float, d: float, look_l_now: b
 			result_shown = true
 			var s: Dictionary = judge.summary()
 			if play_mode == PlayMode.SEGMENT:
-				settings.record_segment(str(s["segment_id"]), bool(s["passed"]), float(s["segment_elapsed_s"]))
+				settings.record_segment(str(s["segment_id"]), bool(s["passed"]), float(s["segment_elapsed_s"]), int(s["score"]), float(s["pull_gap_m"]), int(s["smoothness"]))
 			elif play_mode == PlayMode.EXAM:
-				settings.record_exam(int(s["score"]), bool(s["passed"]), bool(s["assisted_exam"]))
+				settings.record_exam(int(s["score"]), bool(s["passed"]), bool(s["assisted_exam"]), s.get("events", []), float(s["pull_gap_m"]), int(s["smoothness"]))
 			_pending_result_hazard = (judge.states.get("R17_AFTER_PARK", "") == "pending" and (play_mode == PlayMode.EXAM or str(s["segment_id"]) == "S09_PULLOVER"))
 			if not _pending_result_hazard:
 				_pause_drive()
@@ -743,7 +786,7 @@ func _step_human_controls(dt: float, x: float, z: float, d: float, look_l_now: b
 			_pending_result_hazard = false
 			var s2: Dictionary = judge.summary()
 			if play_mode == PlayMode.SEGMENT:
-				settings.record_segment(str(s2["segment_id"]), bool(s2["passed"]), float(s2["segment_elapsed_s"]))
+				settings.record_segment(str(s2["segment_id"]), bool(s2["passed"]), float(s2["segment_elapsed_s"]), int(s2["score"]), float(s2["pull_gap_m"]), int(s2["smoothness"]))
 			ui.show_result(s2, play_mode == PlayMode.SEGMENT, active_seg_idx + 1 < segments.size(), false)
 			audio_rig.play_ui("sfx_ok")
 
@@ -782,36 +825,52 @@ func camera_pose(dt: float):
 	if not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and mode != 2:
 		orbit = lerp_angle(orbit, 0.0, 1.0 - exp(-3.9 * dt))
 		rise = lerpf(rise, 0.0, 1.0 - exp(-4.0 * dt))
+	var reduce_m: bool = bool(settings.data["assist"].get("reduce_motion", false)) if settings != null else false
 	if mode == 0:
 		var eye := Vector3(-0.169, 1.215, -0.352)
 		var a := clampf(head, -1.81, 1.81)
 		eye.z += 0.106 * sin(a)
 		eye.x += 0.074 * (1.0 - cos(a))
+		if not reduce_m and not testing:
+			_head_nod = lerpf(_head_nod, clampf(-car.ax * 0.0042, -0.024, 0.028), 1.0 - exp(-9.0 * dt))
+			_head_sway = lerpf(_head_sway, clampf(-car.az * 0.0055, -0.032, 0.032), 1.0 - exp(-8.5 * dt))
+			eye.x += _head_nod * 0.45
+			eye.z += _head_sway
+		else:
+			_head_nod = 0.0
+			_head_sway = 0.0
 		camera.position = t * eye
-		camera.fov = 61.0
-		camera.look_at(camera.position + t.basis * Vector3(cos(a), -0.123 + rise, sin(a)), t.basis.y)
+		camera.fov = 60.0 + (minf(2.4, 0.10 * speed) if not reduce_m else 0.0)
+		camera.look_at(camera.position + t.basis * Vector3(cos(a), -0.118 + rise + _head_nod * 0.5, sin(a)), t.basis.y)
 		mirrors.refresh(true, eye)
 	else:
 		mirrors.refresh(false)
 		var y := atan2(t.basis.x.z, t.basis.x.x)
-		follow_yaw = lerp_angle(follow_yaw, y, 1.0 - exp(-6.77 * dt))
-		var a := follow_yaw + head
+		follow_yaw = lerp_angle(follow_yaw, y, 1.0 - exp(-7.2 * dt))
+		# Dynamic cornering look-ahead + longitudinal breathing (respects reduce_motion!)
+		var target_lead := clampf(car.steering * 0.24 * clampf(speed / 5.5, 0.15, 1.0), -0.18, 0.18) if (not reduce_m and not testing and mode == 1) else 0.0
+		_cam_steer_lead = lerpf(_cam_steer_lead, target_lead, 1.0 - exp(-5.2 * dt))
+		var target_lag := clampf(car.ax * 0.055, -0.32, 0.36) if (not reduce_m and not testing and mode == 1) else 0.0
+		_cam_accel_lag = lerpf(_cam_accel_lag, target_lag, 1.0 - exp(-4.8 * dt))
+		var a := follow_yaw + head + _cam_steer_lead * 0.55
 		var v := Vector3(cos(a), 0.0, sin(a))
-		var target: Vector3 = t.origin + Vector3.UP * 1.267
+		var target: Vector3 = t.origin + Vector3.UP * 1.24
 		if mode == 2:
 			camera.fov = 44.0
 			camera.position = target + (-v * cos(pitch) + Vector3.UP * sin(pitch)) * aerial
 			camera.look_at(target)
 		else:
-			camera.fov = 49.0 + minf(6.0, 0.235 * speed)
-			var back := arm + 0.035 * speed
-			var travel: Vector3 = -v * back + Vector3.UP * (back * clampf(0.304 + rise, 0.084, 0.948) - t.basis.x.y * back)
-			var p: Vector3 = target + Vector3.UP * 0.498
+			camera.fov = 48.0 + minf(6.5, 0.26 * speed)
+			var back := arm + 0.032 * speed + _cam_accel_lag
+			var elev := clampf(0.268 + rise - _cam_accel_lag * 0.025, 0.084, 0.92)
+			var travel: Vector3 = -v * back + Vector3.UP * (back * elev - t.basis.x.y * back)
+			var p: Vector3 = target + Vector3.UP * 0.46
 			var place := safe_arm(p, travel, dt)
 			if place.distance_to(p) < 2.63:
 				place = safe_arm(p, Vector3.UP * 3.1 - v * 1.52, dt)
 			camera.position = place
-			camera.look_at(target + v * 1.483 - Vector3.UP * 0.168)
+			var look_side := Vector3(-v.z, 0.0, v.x) * (_cam_steer_lead * 2.1)
+			camera.look_at(target + v * 1.65 + look_side - Vector3.UP * 0.18)
 
 func _process(dt: float):
 	var now_usec := Time.get_ticks_usec()
@@ -825,8 +884,6 @@ func _process(dt: float):
 			if ui != null:
 				ui.visible = false
 			guidance_3d.set_enabled(false)
-			light.quality(1)
-			mirrors.quality = 1
 			car.freeze = true
 		dt = test_dt
 		var s: float = guide.at_time(clock)
@@ -873,9 +930,10 @@ func _process(dt: float):
 
 	if not testing:
 		var in_tunnel := smoothstep(677.0, 741.0, car.position.x) * (1.0 - smoothstep(812.0, 850.0, car.position.x))
+		light.step_exposure(real_dt, in_tunnel, seated)
 		var on_curb: bool = car.wheels.any(func(w): return w.surface == "curb")
 		var on_soil: bool = car.wheels.any(func(w): return w.surface == "soil" or w.surface == "gravel")
-		audio_rig.step_drive(real_dt, car, mode, flash_on, (hazard or sig != 0) and not paused and play_mode != PlayMode.MENU, in_tunnel, on_curb, on_soil)
+		audio_rig.step_drive(real_dt, car, mode, flash_on, (hazard or sig != 0) and not paused and play_mode != PlayMode.MENU, in_tunnel, on_curb, on_soil, traffic.pass_intensity, traffic.pass_pan)
 
 	camera_pose(real_dt if not testing else (dt / maxf(rate, 0.01)))
 
@@ -928,6 +986,7 @@ func _process(dt: float):
 			"paused": paused,
 			"rate": rate,
 			"touch_active": mobile_ui.active_mode,
+			"cam_mode": mode,
 		})
 	else:
 		mobile_ui.set_enabled_mode(int(settings.data["assist"].get("touch_mode", 0)), false)
@@ -995,6 +1054,7 @@ func _unhandled_input(e: InputEvent):
 			follow_yaw = car.heading()
 	elif settings.matches_event("headlights", e.keycode):
 		beams = not beams
+		_ensure_headlamps()
 		for lamp in lamps: lamp.visible = beams
 	elif settings.matches_event("gear_toggle", e.keycode):
 		if not auto and speed < 0.25:
@@ -1015,6 +1075,10 @@ func _unhandled_input(e: InputEvent):
 
 func _sync_mobile_visibility():
 	var tm: int = int(settings.data["assist"].get("touch_mode", 0))
+	mobile_ui.set_touch_prefs(
+		float(settings.data["assist"].get("touch_scale", 1.0)),
+		float(settings.data["assist"].get("touch_opacity", 0.85))
+	)
 	var drive_vis: bool = (play_mode != PlayMode.MENU and play_mode != PlayMode.DEMO and ui.screen == AppUIScript.Screen.NONE and not paused)
 	mobile_ui.set_enabled_mode(tm, drive_vis)
 	if mobile_ui.active_mode:
@@ -1069,7 +1133,7 @@ func _toggle_fullscreen():
 
 # Helper method kept for legacy lab scripts compatibility
 func warn(message: String):
-	judge.last_feedback = "✗ " + message
+	judge.last_feedback = "× " + message
 	judge.last_feedback_ok = false
 	judge.last_feedback_t = judge.sim_t
 	ui.show_toast(judge.last_feedback, false, 3.0)
