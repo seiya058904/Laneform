@@ -94,6 +94,9 @@ def main():
         d = Path(directory)
         if d == WORLD:
             return [n for n in names if n in SKIP_WORLD_NAMES or (n.endswith(".import") and n[:-7] in SKIP_WORLD_NAMES)]
+        if d == WORLD / "car":
+            # Web uses crisp LOD1 vehicle_web.bin (4.86 MB) instead of desktop 373k-tri vehicle.bin (14.32 MB)!
+            return [n for n in names if n == "vehicle.bin"]
         return []
     shutil.copytree(WORLD, stage, ignore=ignore_fn)
 
@@ -109,18 +112,19 @@ def main():
             elif p.name in ("seat_grain.png", "hide_grain.png"):
                 downscale_image(p, 512, False)
 
-    # Downscale sky HDRI to 1024x512 if OpenCV is available
-    hdr = maps / "sky_hdr.hdr"
-    if hdr.exists():
-        try:
-            import cv2
-            img = cv2.imread(str(hdr), cv2.IMREAD_UNCHANGED)
-            if img is not None and img.shape[1] > 1024:
-                small = cv2.resize(img, (1024, 512), interpolation=cv2.INTER_AREA)
-                cv2.imwrite(str(hdr), small)
-                print("Downscaled sky_hdr.hdr to 1024x512")
-        except Exception as exc:
-            print(f"HDR downscale skipped: {exc}")
+    # Downscale sky HDRIs for lean Web download (primary sunny sky 1024x512, optional secondary skies 512x256)
+    for hdr_name, target_sz in [("sky_sunny_hdr.hdr", (1024, 512)), ("sky_hdr.hdr", (512, 256)), ("sky_golden_hdr.hdr", (512, 256))]:
+        hdr = maps / hdr_name
+        if hdr.exists():
+            try:
+                import cv2
+                img = cv2.imread(str(hdr), cv2.IMREAD_UNCHANGED)
+                if img is not None and img.shape[1] > target_sz[0]:
+                    small = cv2.resize(img, target_sz, interpolation=cv2.INTER_AREA)
+                    cv2.imwrite(str(hdr), small)
+                    print(f"Downscaled {hdr_name} to {target_sz[0]}x{target_sz[1]}")
+            except Exception as exc:
+                print(f"HDR downscale skipped {hdr_name}: {exc}")
 
     # Patch staged .import files for universal Lossy WebP inside PCK
     for imp in (stage / "maps").glob("*.import"):
@@ -196,7 +200,7 @@ def main():
     build_id = hashlib.sha256((wasm_chunks[0]["sha256"] + "".join(c["sha256"] for c in pck_chunks)).encode("ascii")).hexdigest()[:10]
     manifest = {
         "name": "Laneform",
-        "version": "4.0.1",
+        "version": "5.0.0",
         "build_id": build_id,
         "wasm": {
             "file": wasm_chunks[0]["file"],

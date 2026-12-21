@@ -8,7 +8,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1] / "world"
 chars = set(
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz "
     "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
-    "·—–…✓✗●○◀▶▲▼↻⚠×±≤≥°「」【】（）《》、。，；：？！“”‘’"
+    "·—–…✓●○◀▶▲▼↻⚠×±≤≥°「」【】（）《》、。，；：？！“”‘’"
 )
 for p in ROOT.rglob("*"):
     if p.is_file() and p.suffix in (".gd", ".json", ".tscn") and ".godot" not in p.parts:

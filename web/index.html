@@ -7,10 +7,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Laneform — 金星西路科目三驾驶模拟</title>
-  <meta name="description" content="Real-route Subject 3 driving practice and exam simulator in your browser. 2.6 km Jinxing West Rd (Beijing Daxing), 9 training segments, 17 exam rules, keyboard and mobile touch support." />
-  <meta property="og:title" content="Laneform — Real-Route Subject 3 Driving Simulator" />
-  <meta property="og:description" content="金星西路 · 大兴总校 2.6 km 实景科目三练习与模拟考试。支持桌面键鼠与手机横屏触控，无需安装即开即玩。" />
+  <title>Laneform V5 — 金星西路科目三驾驶模拟</title>
+  <meta name="description" content="Real-route Subject 3 driving practice and exam simulator in your browser. 2.6 km Jinxing West Rd (Beijing Daxing), 9 training segments, 17 exam rules, living traffic, keyboard and mobile touch support." />
+  <meta property="og:title" content="Laneform V5 — Real-Route Subject 3 Driving Simulator" />
+  <meta property="og:description" content="金星西路 · 大兴总校 2.6 km 实景科目三练习与模拟考试。晴朗写实光影、智能交通车流、桌面键鼠与手机横屏触控，无需安装即开即玩。" />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="./og-preview.jpg" />
   <meta name="twitter:card" content="summary_large_image" />
@@ -40,27 +40,32 @@
     #loader {
       position: fixed; inset: 0; z-index: 20;
       display: flex; flex-direction: column; align-items: center; justify-content: center;
-      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
-               max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      padding: max(20px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right))
+               max(20px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left));
       background:
-        radial-gradient(64% 60% at 50% 35%, rgba(45, 212, 160, 0.14), transparent 72%),
+        radial-gradient(64% 60% at 50% 35%, rgba(45, 212, 160, 0.15), transparent 72%),
         linear-gradient(180deg, #0f1a23 0%, #091015 100%);
-      transition: opacity 0.34s ease;
+      transition: opacity 0.30s ease;
     }
     #loader.fade { opacity: 0; pointer-events: none; }
     .card {
-      width: min(460px, 92vw);
-      background: rgba(17, 28, 37, 0.88);
+      width: min(468px, 92vw);
+      background: rgba(17, 28, 37, 0.90);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 28px 26px 24px;
+      padding: 26px 26px 22px;
       backdrop-filter: blur(12px);
       text-align: center;
     }
-    .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 10px; }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 8px; }
     .brand img { width: 42px; height: 42px; border-radius: 11px; }
     .brand h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; }
-    .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.5; }
+    .ver {
+      display: inline-block; font-size: 11px; font-weight: 700; color: #082018;
+      background: var(--accent); border-radius: 99px; padding: 2px 8px; margin-left: 2px;
+      vertical-align: middle;
+    }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 18px; line-height: 1.5; }
     .track {
       width: 100%; height: 8px; border-radius: 99px;
       background: rgba(255, 255, 255, 0.10); overflow: hidden; margin-bottom: 10px;
@@ -68,12 +73,17 @@
     #fill {
       width: 0%; height: 100%; border-radius: 99px;
       background: linear-gradient(90deg, #21b88a, #69ebc2);
-      transition: width 0.14s ease-out;
+      transition: width 0.12s ease-out;
     }
-    #status { font-size: 13px; color: var(--ink); font-weight: 600; min-height: 20px; }
-    #detail { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+    .meta-row {
+      display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+      font-size: 13px; min-height: 20px;
+    }
+    #status { color: var(--ink); font-weight: 600; text-align: left; }
+    #pct { color: var(--accent); font-weight: 700; font-variant-numeric: tabular-nums; }
+    #detail { font-size: 12px; color: var(--muted); margin-top: 5px; min-height: 18px; text-align: left; }
     #tip {
-      margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08);
+      margin-top: 15px; padding-top: 13px; border-top: 1px solid rgba(255,255,255,0.08);
       font-size: 12px; color: var(--muted); line-height: 1.6;
     }
     #errbox {
@@ -94,15 +104,18 @@
     <div class="card">
       <div class="brand">
         <img src="./icon-192.png" alt="Laneform" />
-        <h1>Laneform</h1>
+        <h1>Laneform <span class="ver">V5</span></h1>
       </div>
       <div class="sub">金星西路 · 北京大兴总校科目三实景模拟<br/>WebGL 2.0 + Jolt Physics · 无需安装即开即玩</div>
       <div class="track"><div id="fill"></div></div>
-      <div id="status">正在准备引擎环境…</div>
+      <div class="meta-row">
+        <div id="status">正在准备引擎环境…</div>
+        <div id="pct">0%</div>
+      </div>
       <div id="detail"></div>
       <div id="errbox"></div>
       <button id="btn-retry" onclick="location.reload()">重新加载</button>
-      <div id="tip">桌面：WASD / 方向键驾驶 · Q/E 转向灯 · Z/C 观察 · Esc 暂停<br/>手机：请横屏握持，支持双拇指多点触控</div>
+      <div id="tip">桌面：WASD / 方向键驾驶 · Q/E 转向灯 · Z/C 观察 · Esc 暂停<br/>手机：请横屏握持，支持双拇指多点触控与按键自定义</div>
     </div>
   </div>
 
@@ -111,6 +124,7 @@
   (function () {
     const fill = document.getElementById('fill');
     const statusEl = document.getElementById('status');
+    const pctEl = document.getElementById('pct');
     const detailEl = document.getElementById('detail');
     const errbox = document.getElementById('errbox');
     const retryBtn = document.getElementById('btn-retry');
@@ -119,7 +133,9 @@
 
     function setBar(pct, msg, det) {
       if (loaderHidden) return;
-      fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      const p = Math.max(0, Math.min(100, Math.round(pct)));
+      fill.style.width = p + '%';
+      pctEl.textContent = p + '%';
       if (msg !== undefined) statusEl.textContent = msg;
       if (det !== undefined) detailEl.textContent = det;
     }
@@ -128,18 +144,16 @@
       if (loaderHidden) return;
       loaderHidden = true;
       setBar(100, '就绪', '');
-      // Force Godot to sync canvas buffer with exact final viewport & DPR!
       try { window.dispatchEvent(new Event('resize')); } catch (_) {}
       setTimeout(() => {
         loader.classList.add('fade');
-        setTimeout(() => { if (loader.parentNode) loader.remove(); }, 380);
-      }, 120);
+        setTimeout(() => { if (loader.parentNode) loader.remove(); }, 340);
+      }, 90);
     }
 
-    // Live progress callbacks called from Godot's async scene builder (drive.gd)
     window.__laneformProgress = function (pct, msg) {
-      // Map engine scene build (0..100) into loader bar (72..99%)
-      setBar(72 + Math.round(pct * 0.27), msg, '首次进入需构建 3D 场景与物理，请稍候');
+      // Map engine scene build + shader warm-up (0..100) into loader bar (70..99%)
+      setBar(70 + Math.round(pct * 0.29), msg, '场景与 WebGL 2.0 管线就绪后自动进入主菜单');
     };
     window.__laneformReady = function () {
       hideLoader();
@@ -165,7 +179,7 @@
       return;
     }
 
-    // Persistent Cache API keyed by manifest build_id so repeat visits skip ~36 MB network transfer!
+    // Versioned Cache API keyed by manifest build_id; automatically purges stale caches on upgrade
     async function openAssetCache(cacheName) {
       if (!('caches' in window)) return null;
       try {
@@ -181,21 +195,46 @@
       }
     }
 
-    async function fetchCached(cache, url, expectedBytes, onBytes) {
+    async function sha256Hex(u8) {
+      if (!crypto || !crypto.subtle) return '';
+      const digest = await crypto.subtle.digest('SHA-256', u8);
+      const arr = new Uint8Array(digest);
+      let hex = '';
+      for (let i = 0; i < arr.length; i++) hex += arr[i].toString(16).padStart(2, '0');
+      return hex.toUpperCase();
+    }
+
+    async function fetchWithRetry(url, attempts) {
+      let lastErr = null;
+      for (let i = 0; i < attempts; i++) {
+        try {
+          const res = await fetch(url, { cache: 'no-store' });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res;
+        } catch (err) {
+          lastErr = err;
+          if (i < attempts - 1) await new Promise((r) => setTimeout(r, 600 * (i + 1)));
+        }
+      }
+      throw new Error('资源下载失败：' + url + ' (' + (lastErr && lastErr.message ? lastErr.message : '网络异常') + ')');
+    }
+
+    async function fetchCached(cache, url, expectedBytes, expectedSha, onBytes) {
       if (cache) {
         try {
           const hit = await cache.match(url);
           if (hit && hit.ok) {
             const buf = new Uint8Array(await hit.arrayBuffer());
-            if (!expectedBytes || buf.byteLength === expectedBytes) {
+            const sizeOk = !expectedBytes || buf.byteLength === expectedBytes;
+            if (sizeOk) {
               onBytes(buf.byteLength, true);
               return buf;
             }
+            cache.delete(url).catch(() => {});
           }
         } catch (_) {}
       }
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('资源加载失败：' + url + ' (HTTP ' + res.status + ')');
+      const res = await fetchWithRetry(url, 3);
       const reader = res.body.getReader();
       const chunks = [];
       let received = 0;
@@ -209,15 +248,26 @@
       const out = new Uint8Array(received);
       let pos = 0;
       for (const c of chunks) { out.set(c, pos); pos += c.length; }
+      chunks.length = 0;
+      if (expectedBytes && out.byteLength !== expectedBytes) {
+        throw new Error('下载内容不完整（' + url + '：期望 ' + expectedBytes + ' B，实际 ' + out.byteLength + ' B），请点击重试。');
+      }
+      if (expectedSha && crypto && crypto.subtle) {
+        const gotSha = await sha256Hex(out);
+        if (gotSha && gotSha !== expectedSha.toUpperCase()) {
+          throw new Error('资源校验失败（' + url + '），请刷新页面重新下载。');
+        }
+      }
       if (cache) {
         try {
           await cache.put(url, new Response(out, { headers: { 'Content-Type': 'application/octet-stream' } }));
-        } catch (_) {}
+        } catch (_) {
+          // Gracefully ignore QuotaExceededError on constrained mobile storage
+        }
       }
       return out;
     }
 
-    // Stream-decompress directly into exact-sized output buffer (avoids concatArrays + extra slice peak RAM!)
     async function gunzipInto(partArrays, exactRawSize) {
       const ds = new DecompressionStream('gzip');
       const stream = new ReadableStream({
@@ -229,7 +279,7 @@
       const reader = stream.getReader();
       const out = new Uint8Array(exactRawSize);
       let pos = 0;
-      const chunks = [];
+      const overflowChunks = [];
       let overflow = false;
       while (true) {
         const { done, value } = await reader.read();
@@ -239,17 +289,16 @@
           pos += value.length;
         } else {
           overflow = true;
-          chunks.push(value);
+          overflowChunks.push(value);
         }
       }
       if (!overflow && pos === exactRawSize) return out;
-      // Fallback if raw size differed slightly
       let total = pos;
-      for (const c of chunks) total += c.length;
+      for (const c of overflowChunks) total += c.length;
       const merged = new Uint8Array(total);
       merged.set(out.subarray(0, pos), 0);
       let off = pos;
-      for (const c of chunks) { merged.set(c, off); off += c.length; }
+      for (const c of overflowChunks) { merged.set(c, off); off += c.length; }
       return merged;
     }
 
@@ -268,50 +317,50 @@
     window.addEventListener('keydown', unlockAudio, { passive: true });
 
     async function boot() {
-      const mres = await fetch('./web-manifest.json?t=' + Date.now());
-      if (!mres.ok) throw new Error('无法读取 web-manifest.json (HTTP ' + mres.status + ')');
+      const mres = await fetchWithRetry('./web-manifest.json?t=' + Date.now(), 3);
       const m = await mres.json();
-      const cacheName = 'laneform-' + (m.build_id || m.version || 'v4');
+      const cacheName = 'laneform-' + (m.build_id || m.version || 'v5');
       const cache = await openAssetCache(cacheName);
 
       const totalWire = m.wasm.gz_bytes + m.pck.chunks.reduce((s, c) => s + c.bytes, 0);
       let gotWire = 0;
       let fromCache = true;
+      const dlStart = performance.now();
       const bump = (delta, cached) => {
         if (!cached) fromCache = false;
         gotWire += delta;
-        const pct = Math.min(58, Math.round((gotWire / Math.max(1, totalWire)) * 58));
+        const pct = Math.min(54, Math.round((gotWire / Math.max(1, totalWire)) * 54));
+        const sec = Math.max(0.15, (performance.now() - dlStart) / 1000);
+        const speedTxt = cached ? '本地缓存命中' : (gotWire / 1048576 / sec).toFixed(1) + ' MB/s';
         const label = cached ? '正在从本地缓存快速读取…' : '正在下载场景与引擎资源…';
-        setBar(pct, label, fmtMB(gotWire) + ' / ' + fmtMB(totalWire));
+        setBar(pct, label, fmtMB(gotWire) + ' / ' + fmtMB(totalWire) + '  ·  ' + speedTxt);
       };
 
       setBar(2, '正在连接资源…', fmtMB(0) + ' / ' + fmtMB(totalWire));
-      const wasmPromise = fetchCached(cache, './' + m.wasm.file, m.wasm.gz_bytes, bump);
-      const pckPromises = m.pck.chunks.map((ch) => fetchCached(cache, './' + ch.file, ch.bytes, bump));
+      const wasmPromise = fetchCached(cache, './' + m.wasm.file, m.wasm.gz_bytes, m.wasm.sha256, bump);
+      const pckPromises = m.pck.chunks.map((ch) => fetchCached(cache, './' + ch.file, ch.bytes, ch.sha256, bump));
       const [wasmGz, ...pckParts] = await Promise.all([wasmPromise, ...pckPromises]);
 
-      setBar(60, '正在解压引擎与场景…', fromCache ? '已命中本地缓存' : '解压完成后将自动缓存以加速下次打开');
-      // Yield 1 tick so browser paints the updated status before CPU decompression
+      setBar(56, '正在解压引擎与场景…', fromCache ? '已命中本地版本缓存 (' + (m.build_id || '') + ')' : '校验通过 · 解压完成后自动缓存');
       await new Promise((r) => setTimeout(r, 16));
-      const wasmBytes = await gunzipInto([wasmGz], m.wasm.raw_bytes);
+      let wasmBytes = await gunzipInto([wasmGz], m.wasm.raw_bytes);
       await new Promise((r) => setTimeout(r, 16));
-      const pckBytes = await gunzipInto(pckParts, m.pck.raw_bytes);
+      let pckBytes = await gunzipInto(pckParts, m.pck.raw_bytes);
       pckParts.length = 0;
 
-      setBar(70, '正在启动 WebGL 2.0 与物理引擎…', '');
+      setBar(66, '正在启动 WebGL 2.0 与物理引擎…', '初始化 Jolt 物理与 3D 渲染上下文');
       await new Promise((r) => setTimeout(r, 16));
 
-      // Intercept Godot's local fetch so it consumes our already-decompressed buffers directly
       const origFetch = window.fetch.bind(window);
       const memBlobs = {
         'laneform.wasm': { bytes: wasmBytes, type: 'application/wasm' },
-        'laneform.pck':  { bytes: pckBytes,  type: 'application/octet-stream' },
       };
       window.fetch = function (input, init) {
         const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
         for (const key of Object.keys(memBlobs)) {
-          if (urlStr.endsWith('/' + key) || urlStr === key || urlStr.endsWith('./' + key)) {
+          if (memBlobs[key] && (urlStr.endsWith('/' + key) || urlStr === key || urlStr.endsWith('./' + key))) {
             const entry = memBlobs[key];
+            memBlobs[key] = null; // Single-consume to minimize peak RAM!
             return Promise.resolve(new Response(entry.bytes, {
               status: 200,
               headers: { 'Content-Type': entry.type, 'Content-Length': String(entry.bytes.byteLength) },
@@ -332,14 +381,12 @@
       });
 
       await engine.init('laneform');
+      wasmBytes = null;
       await engine.preloadFile(pckBytes.buffer, 'laneform.pck');
-      await engine.start({ args: ['--main-pack', 'laneform.pck'] });
+      pckBytes = null; // Free JS copy immediately once Emscripten MEMFS holds it!
       window.fetch = origFetch;
-      // Free JS-side references after engine holds copies
-      memBlobs['laneform.wasm'] = null;
-      memBlobs['laneform.pck'] = null;
+      await engine.start({ args: ['--main-pack', 'laneform.pck'] });
 
-      // Sync canvas size immediately, and safety-hide loader if __laneformReady isn't called
       try { window.dispatchEvent(new Event('resize')); } catch (_) {}
       setTimeout(() => { if (!loaderHidden) hideLoader(); }, 45000);
     }
