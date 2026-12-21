@@ -2,7 +2,7 @@
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
-ROOT = Path(r"D:\xia zai\AI project\Test\Driving")
+ROOT = Path(__file__).resolve().parents[1]
 BRAND = ROOT / "assets" / "brand"
 WBRAND = ROOT / "world" / "brand"
 DOCS = ROOT / "docs" / "images"

@@ -29,7 +29,7 @@ func key_ev(code: int, pressed: bool):
 
 func run():
 	var args := OS.get_cmdline_user_args()
-	out_dir = args[0] if args.size() > 0 else "D:/xia zai/AI project/Test/Driving/artifacts/v4_gallery"
+	out_dir = args[0] if args.size() > 0 else ProjectSettings.globalize_path("res://..").path_join("artifacts/v4_gallery")
 	DirAccess.make_dir_recursive_absolute(out_dir)
 
 	sim = load("res://world.tscn").instantiate()

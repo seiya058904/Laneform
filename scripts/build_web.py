@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 from PIL import Image
 
-ROOT = Path(r"D:\xia zai\AI project\Test\Driving")
+ROOT = Path(__file__).resolve().parents[1]
 WORLD = ROOT / "world"
 WEB_SRC = ROOT / "web"
 OUT = ROOT / "dist-web"

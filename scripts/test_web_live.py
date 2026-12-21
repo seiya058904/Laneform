@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
-ROOT = Path(r"D:\xia zai\AI project\Test\Driving")
+ROOT = Path(__file__).resolve().parents[1]
 DIST = ROOT / "dist-web"
 OUT = ROOT / "artifacts" / "web_test"
 OUT.mkdir(parents=True, exist_ok=True)

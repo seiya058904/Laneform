@@ -4,7 +4,7 @@ import re
 import urllib.parse
 import urllib.request
 
-ROOT = pathlib.Path(r"D:\xia zai\AI project\Test\Driving\world")
+ROOT = pathlib.Path(__file__).resolve().parents[1] / "world"
 chars = set(
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz "
     "!\"#$%&'()*+,-./:;<=>?@[\\]^_`{|}~"
