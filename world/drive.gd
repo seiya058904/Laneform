@@ -89,6 +89,7 @@ var _last_mode_was_segment_demo := false
 var _demo_end_cond: Dictionary = {}
 var _pending_result_hazard := false
 var _saved_demo_rate := 1.0
+var _world_ready := false
 
 # Compatible shim for legacy lab scripts referencing `hud.visible`
 var hud := Node.new()
@@ -99,7 +100,15 @@ func _ready():
 	add_child(settings)
 	add_child(audio_rig)
 	add_child(district)
-	district.build()
+	if OS.has_feature("web"):
+		# Prevent 120Hz x 20-step death spiral on single-threaded browser WASM; yield smoothly while building!
+		set_process(false)
+		set_physics_process(false)
+		Engine.physics_ticks_per_second = 60
+		Engine.max_physics_steps_per_frame = 4
+		await district.build_async(get_tree(), Callable(self, "_web_progress"))
+	else:
+		district.build()
 	add_child(light)
 	add_child(car)
 	add_child(body)
@@ -157,9 +166,26 @@ func _ready():
 
 	_last_frame_usec = Time.get_ticks_usec()
 	_enter_main_menu()
+	_world_ready = true
+	set_process(true)
+	set_physics_process(true)
 	if uargs.has("--direct-demo"):
 		_start_demo(94.0)
+	if OS.has_feature("web"):
+		call_deferred("_notify_web_ready")
 	print("JINXING READY ", Time.get_ticks_msec(), " ms")
+
+func _web_progress(frac: float, msg: String):
+	if not OS.has_feature("web"):
+		return
+	var pct := clampi(roundi(frac * 100.0), 0, 100)
+	var safe_msg := msg.replace("'", "")
+	JavaScriptBridge.eval("window.__laneformProgress && window.__laneformProgress(%d, '%s')" % [pct, safe_msg], true)
+
+func _notify_web_ready():
+	await get_tree().process_frame
+	await get_tree().process_frame
+	JavaScriptBridge.eval("window.__laneformReady && window.__laneformReady()", true)
 
 func _load_segments():
 	var raw := FileAccess.get_file_as_string("res://exam/segments.json")
@@ -186,6 +212,7 @@ func _connect_ui():
 	ui.apply_driving_now.connect(func(): pass)
 	ui.apply_assist_now.connect(func():
 		ui.apply_assist_prefs()
+		_sync_judge_mode()
 		_sync_mobile_visibility()
 	)
 	ui.apply_quality_now.connect(func(q: int):
@@ -211,6 +238,12 @@ func _connect_ui():
 		ui.show_toast("已自动恢复原显示设置", true, 3.0)
 	)
 
+func _sync_judge_mode():
+	if play_mode == PlayMode.DEMO or (play_mode == PlayMode.EXAM and not assisted_exam):
+		judge.set_relaxed_look(false)
+	else:
+		judge.set_relaxed_look(bool(settings.data["assist"].get("simple_mode", false)))
+
 func _apply_all_settings():
 	audio_rig.apply_volumes(settings.data["audio"])
 	var q: int = int(settings.data["display"]["quality"])
@@ -218,6 +251,7 @@ func _apply_all_settings():
 	mirrors.quality = q
 	traffic.set_enabled(bool(settings.data["display"].get("traffic_enabled", true)))
 	judge.set_key_labels(settings.key_labels_dict())
+	_sync_judge_mode()
 	ui.apply_assist_prefs()
 
 func _notification(what: int):
@@ -280,6 +314,7 @@ func _start_full_practice():
 	jump(94.0)
 	_set_default_camera()
 	judge.reset(false, false, false)
+	_sync_judge_mode()
 	judge.set_key_labels(settings.key_labels_dict())
 	audio_rig.clear_voice(true)
 	audio_rig.reset_mechanical()
@@ -309,6 +344,7 @@ func _start_segment_by_id(seg_id: String, as_demo: bool = false):
 		_set_default_camera()
 		judge.configure_segment(seg)
 		judge.demo_mode = true
+		judge.set_relaxed_look(false)
 		demo_start_hold = 3.3 if st_t <= 94.5 else 0.0
 		audio_rig.clear_voice(true)
 		audio_rig.reset_mechanical()
@@ -326,6 +362,7 @@ func _start_segment_by_id(seg_id: String, as_demo: bool = false):
 		jump(st_t)
 		_set_default_camera()
 		judge.configure_segment(seg)
+		_sync_judge_mode()
 		judge.set_key_labels(settings.key_labels_dict())
 		audio_rig.clear_voice(true)
 		audio_rig.reset_mechanical()
@@ -385,6 +422,7 @@ func _start_exam(as_assisted: bool):
 	jump(94.0)
 	_set_default_camera()
 	judge.reset(true, false, as_assisted)
+	_sync_judge_mode()
 	judge.set_key_labels(settings.key_labels_dict())
 	audio_rig.clear_voice(true)
 	audio_rig.reset_mechanical()
@@ -499,8 +537,12 @@ func set_rate(v: float):
 	rate = maxf(0.25, v)
 	if not testing:
 		Engine.time_scale = rate
-		Engine.physics_ticks_per_second = 120 * maxi(1, int(rate))
-		Engine.max_physics_steps_per_frame = 60
+		if OS.has_feature("web"):
+			Engine.physics_ticks_per_second = 60 * maxi(1, int(rate))
+			Engine.max_physics_steps_per_frame = 6
+		else:
+			Engine.physics_ticks_per_second = 120 * maxi(1, int(rate))
+			Engine.max_physics_steps_per_frame = 60
 
 func lights():
 	var t := fmod(elapsed + 4.0, 50.0)
@@ -898,7 +940,7 @@ func landmark() -> String:
 	return loc
 
 func _unhandled_input(e: InputEvent):
-	if testing:
+	if testing or not _world_ready:
 		return
 	if e is InputEventKey:
 		if ui.handle_global_key(e):
@@ -920,8 +962,7 @@ func _unhandled_input(e: InputEvent):
 	if not (e is InputEventKey) or not e.pressed or e.echo:
 		return
 	if e.keycode == KEY_F11:
-		var win := get_window()
-		win.mode = Window.MODE_FULLSCREEN if win.mode == Window.MODE_WINDOWED else Window.MODE_WINDOWED
+		_toggle_fullscreen()
 		return
 
 	if settings.matches_event("look_left", e.keycode):
@@ -1020,6 +1061,9 @@ func _toggle_pause_from_touch():
 		ui.show_screen(AppUIScript.Screen.PAUSE)
 
 func _toggle_fullscreen():
+	if OS.has_feature("web"):
+		JavaScriptBridge.eval("document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(function(){})", true)
+		return
 	var win := get_window()
 	win.mode = Window.MODE_FULLSCREEN if win.mode == Window.MODE_WINDOWED else Window.MODE_WINDOWED
 

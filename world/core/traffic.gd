@@ -47,19 +47,26 @@ void fragment(){
 	AO = daylight(w);
 }
 """
-	# 6 opposite-side cars on the return lanes (d < 0) moving west->east (x decreasing),
-	# plus 3 distant east->west cars on outbound lanes (d > 0) far from player start.
-	# Wait: player goes outbound (x: 150 -> 2180, d > 0) then returns (x: 2180 -> 1940, d < 0).
-	# Each traffic vehicle dynamically checks distance to player & stays on the opposite side of median!
+	# 16 lively ambient sedans across Jinxing West Rd (0 physics interference, 100% exam-safe):
+	# 10 on return carriageway (d < 0) covering x=[60..2120] (immediately visible outside campus gate!),
+	# 6 on outbound carriageway (d > 0) for distant forward life & rich return-leg opposite traffic.
 	var configs := [
-		[-1, 2060.0, -3.28, 12.2, 195.0, 2090.0, 0],
-		[-1, 1680.0, -6.83, 13.6, 195.0, 2090.0, 1],
-		[-1, 1390.0, -10.38, 11.4, 195.0, 2090.0, 2],
-		[-1, 1020.0, -6.83, 14.0, 195.0, 2090.0, 3],
-		[-1, 610.0, -3.28, 12.8, 195.0, 2090.0, 4],
-		[-1, 310.0, -6.83, 11.8, 195.0, 2090.0, 5],
-		[1, 520.0, 6.83, 13.2, 220.0, 2050.0, 6],
-		[1, 1260.0, 10.38, 12.0, 220.0, 2050.0, 1],
+		[-1, 2060.0, -3.28, 12.2, 60.0, 2120.0, 0],
+		[-1, 1850.0, -6.83, 13.4, 60.0, 2120.0, 1],
+		[-1, 1640.0, -10.38, 11.6, 60.0, 2120.0, 2],
+		[-1, 1430.0, -6.83, 14.0, 60.0, 2120.0, 3],
+		[-1, 1210.0, -3.28, 12.8, 60.0, 2120.0, 4],
+		[-1, 990.0, -6.83, 11.9, 60.0, 2120.0, 5],
+		[-1, 770.0, -10.38, 13.6, 60.0, 2120.0, 6],
+		[-1, 560.0, -6.83, 12.5, 60.0, 2120.0, 0],
+		[-1, 350.0, -3.28, 11.4, 60.0, 2120.0, 2],
+		[-1, 175.0, -6.83, 10.8, 60.0, 2120.0, 4],
+		[1, 160.0, 6.83, 12.2, 60.0, 2090.0, 1],
+		[1, 480.0, 3.28, 13.4, 60.0, 2090.0, 6],
+		[1, 820.0, 10.38, 11.8, 60.0, 2090.0, 3],
+		[1, 1160.0, 6.83, 13.0, 60.0, 2090.0, 5],
+		[1, 1520.0, 3.28, 12.6, 60.0, 2090.0, 0],
+		[1, 1880.0, 10.38, 12.0, 60.0, 2090.0, 2],
 	]
 	for cfg in configs:
 		var root := Node3D.new()
@@ -74,9 +81,9 @@ void fragment(){
 				mi.material_override = sm
 			else:
 				mi.material_override = Body.basic(k, false)
-			mi.visibility_range_end = 520.0
-			mi.visibility_range_end_margin = 40.0
-			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mi.visibility_range_end = 520.0 if OS.has_feature("web") else 620.0
+			mi.visibility_range_end_margin = 45.0
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("web") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 			root.add_child(mi)
 		add_child(root)
 		cars.append({
@@ -118,7 +125,7 @@ func step(dt: float, player_pos: Vector3):
 		# Strictly hide any traffic car on the SAME carriageway as the player (and clear of U-turn/pullover)
 		# so exam fairness & auto-demo 100/100 are mathematically guaranteed.
 		var same_side: bool = (dir > 0 and not player_return) or (dir < 0 and player_return)
-		var too_close_same_side: bool = player_on_main and same_side and absf(x - player_pos.x) < 280.0
+		var too_close_same_side: bool = player_on_main and same_side and absf(x - player_pos.x) < 150.0
 		node.visible = not too_close_same_side and not (dir < 0 and x > 1890.0 and player_pos.x > 1850.0)
 		if node.visible:
 			node.position = Vector3(x, y, z)

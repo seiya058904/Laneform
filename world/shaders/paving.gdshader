@@ -7,6 +7,8 @@ uniform sampler2D properties : filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D aggregate : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform int kind;
 uniform float metres;
+uniform float field_gain = 1.0;
+uniform float field_desat = 0.0;
 varying vec3 w;
 void vertex(){
     w=(MODEL_MATRIX*vec4(VERTEX,1.)).xyz;
@@ -55,7 +57,8 @@ void fragment(){
         a=mix(a,b,.6*patch);
         float g=smoothstep(.18,.92,.6*long_scale+.4*patch);
         a*=mix(vec3(.652,1.182,.573),vec3(.539,1.344,.511),g);
-        if (kind==5) a*=vec3(1.42,1.64,1.38);
+        if (kind==5) a*=vec3(1.26,1.50,1.54);
+        a=mix(a,vec3(dot(a,vec3(.30,.55,.15))),field_desat)*field_gain;
         height=1.2;
     }else if (kind == 6){
         a=mix(a,vec3(dot(a,vec3(.3,.55,.15))),.65)*1.84;

@@ -31,21 +31,23 @@ func attach(vehicle,environment:Environment):
 	env.ssil_enabled=false
 	env.ssr_enabled=false
 	env.glow_enabled=false
+	var is_web:=OS.has_feature("web")
 	for site in SITES:
 		var view=SubViewport.new()
-		view.size=site[5]
+		var sz:Vector2i=site[5]
+		view.size=Vector2i(maxi(128,sz.x/2),maxi(72,sz.y/2)) if is_web else sz
 		view.disable_3d=false
 		view.use_hdr_2d=false
 		view.positional_shadow_atlas_size=0
 		view.render_target_update_mode=SubViewport.UPDATE_DISABLED
 		view.render_target_clear_mode=SubViewport.CLEAR_MODE_ALWAYS
 		view.handle_input_locally=false
-		view.mesh_lod_threshold=4.2
+		view.mesh_lod_threshold=5.5 if is_web else 4.2
 		add_child(view)
 		var cam=Camera3D.new()
 		cam.environment=env
 		cam.fov=site[4]
-		cam.far=300.
+		cam.far=190. if is_web else 300.
 		cam.cull_mask=1
 		view.add_child(cam)
 		var shader=ShaderMaterial.new()

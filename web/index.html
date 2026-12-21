@@ -20,7 +20,6 @@
   <style>
     :root {
       --bg: #0b1319;
-      --panel: #111c25;
       --ink: #f2f6f9;
       --muted: #8ea3b3;
       --accent: #2dd4a0;
@@ -34,8 +33,9 @@
       touch-action: none; -webkit-user-select: none; user-select: none;
     }
     #canvas {
-      display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none;
-      touch-action: none;
+      position: fixed; inset: 0;
+      display: block; width: 100%; height: 100%;
+      outline: none; touch-action: none;
     }
     #loader {
       position: fixed; inset: 0; z-index: 20;
@@ -45,12 +45,12 @@
       background:
         radial-gradient(64% 60% at 50% 35%, rgba(45, 212, 160, 0.14), transparent 72%),
         linear-gradient(180deg, #0f1a23 0%, #091015 100%);
-      transition: opacity 0.36s ease;
+      transition: opacity 0.34s ease;
     }
     #loader.fade { opacity: 0; pointer-events: none; }
     .card {
       width: min(460px, 92vw);
-      background: rgba(17, 28, 37, 0.86);
+      background: rgba(17, 28, 37, 0.88);
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 28px 26px 24px;
@@ -68,7 +68,7 @@
     #fill {
       width: 0%; height: 100%; border-radius: 99px;
       background: linear-gradient(90deg, #21b88a, #69ebc2);
-      transition: width 0.12s linear;
+      transition: width 0.14s ease-out;
     }
     #status { font-size: 13px; color: var(--ink); font-weight: 600; min-height: 20px; }
     #detail { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
@@ -115,6 +115,35 @@
     const errbox = document.getElementById('errbox');
     const retryBtn = document.getElementById('btn-retry');
     const loader = document.getElementById('loader');
+    let loaderHidden = false;
+
+    function setBar(pct, msg, det) {
+      if (loaderHidden) return;
+      fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
+      if (msg !== undefined) statusEl.textContent = msg;
+      if (det !== undefined) detailEl.textContent = det;
+    }
+
+    function hideLoader() {
+      if (loaderHidden) return;
+      loaderHidden = true;
+      setBar(100, '就绪', '');
+      // Force Godot to sync canvas buffer with exact final viewport & DPR!
+      try { window.dispatchEvent(new Event('resize')); } catch (_) {}
+      setTimeout(() => {
+        loader.classList.add('fade');
+        setTimeout(() => { if (loader.parentNode) loader.remove(); }, 380);
+      }, 120);
+    }
+
+    // Live progress callbacks called from Godot's async scene builder (drive.gd)
+    window.__laneformProgress = function (pct, msg) {
+      // Map engine scene build (0..100) into loader bar (72..99%)
+      setBar(72 + Math.round(pct * 0.27), msg, '首次进入需构建 3D 场景与物理，请稍候');
+    };
+    window.__laneformReady = function () {
+      hideLoader();
+    };
 
     function fail(msg) {
       statusEl.textContent = '启动失败';
@@ -126,10 +155,8 @@
 
     function fmtMB(b) { return (b / 1048576).toFixed(1) + ' MB'; }
 
-    // Check WebGL 2.0 + DecompressionStream capability
     const testCanvas = document.createElement('canvas');
-    const gl = testCanvas.getContext('webgl2');
-    if (!gl) {
+    if (!testCanvas.getContext('webgl2')) {
       fail('当前浏览器不支持 WebGL 2.0，请使用最新版 Chrome、Edge、Safari 或 Firefox。');
       return;
     }
@@ -138,13 +165,35 @@
       return;
     }
 
-    async function gunzip(buf) {
-      const ds = new DecompressionStream('gzip');
-      const stream = new Blob([buf]).stream().pipeThrough(ds);
-      return new Uint8Array(await new Response(stream).arrayBuffer());
+    // Persistent Cache API keyed by manifest build_id so repeat visits skip ~36 MB network transfer!
+    async function openAssetCache(cacheName) {
+      if (!('caches' in window)) return null;
+      try {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          if (k.startsWith('laneform-') && k !== cacheName) {
+            caches.delete(k).catch(() => {});
+          }
+        }
+        return await caches.open(cacheName);
+      } catch (_) {
+        return null;
+      }
     }
 
-    async function fetchWithProgress(url, onBytes) {
+    async function fetchCached(cache, url, expectedBytes, onBytes) {
+      if (cache) {
+        try {
+          const hit = await cache.match(url);
+          if (hit && hit.ok) {
+            const buf = new Uint8Array(await hit.arrayBuffer());
+            if (!expectedBytes || buf.byteLength === expectedBytes) {
+              onBytes(buf.byteLength, true);
+              return buf;
+            }
+          }
+        } catch (_) {}
+      }
       const res = await fetch(url);
       if (!res.ok) throw new Error('资源加载失败：' + url + ' (HTTP ' + res.status + ')');
       const reader = res.body.getReader();
@@ -155,28 +204,60 @@
         if (done) break;
         chunks.push(value);
         received += value.length;
-        onBytes(value.length);
+        onBytes(value.length, false);
       }
       const out = new Uint8Array(received);
       let pos = 0;
       for (const c of chunks) { out.set(c, pos); pos += c.length; }
+      if (cache) {
+        try {
+          await cache.put(url, new Response(out, { headers: { 'Content-Type': 'application/octet-stream' } }));
+        } catch (_) {}
+      }
       return out;
     }
 
-    function concatArrays(arrs) {
-      let total = 0;
-      for (const a of arrs) total += a.length;
-      const out = new Uint8Array(total);
+    // Stream-decompress directly into exact-sized output buffer (avoids concatArrays + extra slice peak RAM!)
+    async function gunzipInto(partArrays, exactRawSize) {
+      const ds = new DecompressionStream('gzip');
+      const stream = new ReadableStream({
+        start(controller) {
+          for (const arr of partArrays) controller.enqueue(arr);
+          controller.close();
+        }
+      }).pipeThrough(ds);
+      const reader = stream.getReader();
+      const out = new Uint8Array(exactRawSize);
       let pos = 0;
-      for (const a of arrs) { out.set(a, pos); pos += a.length; }
-      return out;
+      const chunks = [];
+      let overflow = false;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!overflow && pos + value.length <= exactRawSize) {
+          out.set(value, pos);
+          pos += value.length;
+        } else {
+          overflow = true;
+          chunks.push(value);
+        }
+      }
+      if (!overflow && pos === exactRawSize) return out;
+      // Fallback if raw size differed slightly
+      let total = pos;
+      for (const c of chunks) total += c.length;
+      const merged = new Uint8Array(total);
+      merged.set(out.subarray(0, pos), 0);
+      let off = pos;
+      for (const c of chunks) { merged.set(c, off); off += c.length; }
+      return merged;
     }
 
-    // Unlock Web Audio cleanly on first interaction
     function unlockAudio() {
       try {
-        if (window.AudioContext || window.webkitAudioContext) {
-          const ac = new (window.AudioContext || window.webkitAudioContext)();
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) {
+          const ac = new AC();
           if (ac.state === 'suspended') ac.resume().catch(() => {});
         }
       } catch (_) {}
@@ -190,34 +271,37 @@
       const mres = await fetch('./web-manifest.json?t=' + Date.now());
       if (!mres.ok) throw new Error('无法读取 web-manifest.json (HTTP ' + mres.status + ')');
       const m = await mres.json();
+      const cacheName = 'laneform-' + (m.build_id || m.version || 'v4');
+      const cache = await openAssetCache(cacheName);
 
       const totalWire = m.wasm.gz_bytes + m.pck.chunks.reduce((s, c) => s + c.bytes, 0);
       let gotWire = 0;
-      const bump = (delta) => {
+      let fromCache = true;
+      const bump = (delta, cached) => {
+        if (!cached) fromCache = false;
         gotWire += delta;
-        const pct = Math.min(88, Math.round((gotWire / Math.max(1, totalWire)) * 88));
-        fill.style.width = pct + '%';
-        detailEl.textContent = fmtMB(gotWire) + ' / ' + fmtMB(totalWire);
+        const pct = Math.min(58, Math.round((gotWire / Math.max(1, totalWire)) * 58));
+        const label = cached ? '正在从本地缓存快速读取…' : '正在下载场景与引擎资源…';
+        setBar(pct, label, fmtMB(gotWire) + ' / ' + fmtMB(totalWire));
       };
 
-      statusEl.textContent = '正在下载场景与引擎资源…';
-      // Parallel fetch of WASM + PCK chunks (respecting CDN limits & maximizing speed)
-      const wasmPromise = fetchWithProgress('./' + m.wasm.file, bump);
-      const pckPromises = m.pck.chunks.map((ch) => fetchWithProgress('./' + ch.file, bump));
+      setBar(2, '正在连接资源…', fmtMB(0) + ' / ' + fmtMB(totalWire));
+      const wasmPromise = fetchCached(cache, './' + m.wasm.file, m.wasm.gz_bytes, bump);
+      const pckPromises = m.pck.chunks.map((ch) => fetchCached(cache, './' + ch.file, ch.bytes, bump));
       const [wasmGz, ...pckParts] = await Promise.all([wasmPromise, ...pckPromises]);
 
-      statusEl.textContent = '正在解压 WebAssembly 引擎与场景…';
-      fill.style.width = '92%';
-      const [wasmBytes, pckBytes] = await Promise.all([
-        gunzip(wasmGz),
-        gunzip(concatArrays(pckParts)),
-      ]);
+      setBar(60, '正在解压引擎与场景…', fromCache ? '已命中本地缓存' : '解压完成后将自动缓存以加速下次打开');
+      // Yield 1 tick so browser paints the updated status before CPU decompression
+      await new Promise((r) => setTimeout(r, 16));
+      const wasmBytes = await gunzipInto([wasmGz], m.wasm.raw_bytes);
+      await new Promise((r) => setTimeout(r, 16));
+      const pckBytes = await gunzipInto(pckParts, m.pck.raw_bytes);
+      pckParts.length = 0;
 
-      statusEl.textContent = '正在初始化驾驶世界…';
-      fill.style.width = '97%';
+      setBar(70, '正在启动 WebGL 2.0 与物理引擎…', '');
+      await new Promise((r) => setTimeout(r, 16));
 
-      // Intercept Godot's internal fetch for local laneform.wasm / laneform.pck so it reuses
-      // our already-decompressed in-memory buffers with zero duplicate network requests!
+      // Intercept Godot's local fetch so it consumes our already-decompressed buffers directly
       const origFetch = window.fetch.bind(window);
       const memBlobs = {
         'laneform.wasm': { bytes: wasmBytes, type: 'application/wasm' },
@@ -248,16 +332,16 @@
       });
 
       await engine.init('laneform');
-      await engine.preloadFile(pckBytes.buffer.slice(pckBytes.byteOffset, pckBytes.byteOffset + pckBytes.byteLength), 'laneform.pck');
+      await engine.preloadFile(pckBytes.buffer, 'laneform.pck');
       await engine.start({ args: ['--main-pack', 'laneform.pck'] });
       window.fetch = origFetch;
+      // Free JS-side references after engine holds copies
+      memBlobs['laneform.wasm'] = null;
+      memBlobs['laneform.pck'] = null;
 
-      fill.style.width = '100%';
-      statusEl.textContent = '就绪';
-      setTimeout(() => {
-        loader.classList.add('fade');
-        setTimeout(() => loader.remove(), 420);
-      }, 220);
+      // Sync canvas size immediately, and safety-hide loader if __laneformReady isn't called
+      try { window.dispatchEvent(new Event('resize')); } catch (_) {}
+      setTimeout(() => { if (!loaderHidden) hideLoader(); }, 45000);
     }
 
     boot().catch((err) => fail(err && err.message ? err.message : String(err)));

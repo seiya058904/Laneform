@@ -74,6 +74,9 @@ func surface(spec:Array,ground:bool)->ShaderMaterial:
 	m.set_shader_parameter("properties",load(src+"_pbr.jpg"))
 	if ground:
 		m.set_shader_parameter("aggregate",load("res://maps/road_color.jpg"))
+		if OS.has_feature("web") and spec[1] in [4,5]:
+			m.set_shader_parameter("field_gain", 0.44 if spec[1]==5 else 0.72)
+			m.set_shader_parameter("field_desat", 0.34 if spec[1]==5 else 0.16)
 	return m
 
 func coating(k:String)->StandardMaterial3D:

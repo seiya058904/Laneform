@@ -106,7 +106,13 @@ var action_keys: Label = null
 var action_prog_track: ColorRect = null
 var action_prog_fill: ColorRect = null
 var action_prog_lbl: Label = null
+var zone_row: HBoxContainer = null
+var zone_lbl: Label = null
+var zone_track: ColorRect = null
+var zone_fill: ColorRect = null
+var zone_look_lbl: Label = null
 var hold45_row: HBoxContainer = null
+var hub_simple_cb: CheckButton = null
 var hold45_lbl: Label = null
 var hold45_fill: ColorRect = null
 var straight_row: VBoxContainer = null
@@ -462,6 +468,15 @@ func _build_main_menu():
 	_wire_btn(btn_quit, func(): quit_game.emit(), "ui_back")
 	sub_row.add_child(btn_quit)
 
+	# Keep keyboard ArrowDown from skipping Settings straight to Quit
+	btn_practice.focus_neighbor_bottom = btn_practice.get_path_to(btn_exam)
+	btn_exam.focus_neighbor_top = btn_exam.get_path_to(btn_practice)
+	btn_exam.focus_neighbor_bottom = btn_exam.get_path_to(btn_set)
+	btn_set.focus_neighbor_top = btn_set.get_path_to(btn_exam)
+	btn_quit.focus_neighbor_top = btn_quit.get_path_to(btn_exam)
+	btn_set.focus_neighbor_right = btn_set.get_path_to(btn_quit)
+	btn_quit.focus_neighbor_left = btn_quit.get_path_to(btn_set)
+
 	var sp2 := Control.new()
 	sp2.custom_minimum_size = Vector2(0, 10)
 	rail.add_child(sp2)
@@ -525,6 +540,19 @@ func _build_practice_hub():
 	var expand := Control.new()
 	expand.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	header.add_child(expand)
+
+	# Quick simple-mode toggle right in Practice Hub for discoverability
+	hub_simple_cb = CheckButton.new()
+	hub_simple_cb.text = "简单模式(免观察)"
+	hub_simple_cb.button_pressed = bool(settings.data["assist"].get("simple_mode", false)) if settings != null else false
+	hub_simple_cb.tooltip_text = "开启后练习与辅助考试免除左右观察(Z/C)，保留转向灯与区间减速；不影响标准考试"
+	hub_simple_cb.toggled.connect(func(on: bool):
+		if settings != null:
+			settings.data["assist"]["simple_mode"] = on
+			apply_assist_now.emit()
+			settings.save_settings()
+	)
+	header.add_child(hub_simple_cb)
 
 	# Subordinate quick modes (Full Route / Free Drive / Auto Demo)
 	var b_full := Button.new()
@@ -958,60 +986,70 @@ func _build_tab_display():
 	var d: Dictionary = settings.data["display"]
 	pending_disp = d.duplicate(true)
 
-	var opt_res := OptionButton.new()
-	opt_res.custom_minimum_size = Vector2(210, 36)
-	var cur_idx := 1
-	for i in settings.RESOLUTIONS.size():
-		var rv: Vector2i = settings.RESOLUTIONS[i]
-		opt_res.add_item("%d × %d" % [rv.x, rv.y], i)
-		if rv.x == int(d["width"]) and rv.y == int(d["height"]):
-			cur_idx = i
-	opt_res.selected = cur_idx
-	opt_res.item_selected.connect(func(idx: int):
-		var rv: Vector2i = settings.RESOLUTIONS[idx]
-		pending_disp["width"] = rv.x
-		pending_disp["height"] = rv.y
-	)
-	_add_setting_row("分辨率", "窗口模式下生效；点击下方“应用显示设置”确认", opt_res)
+	if OS.has_feature("web"):
+		var b_fs := Button.new()
+		b_fs.text = "切换全屏模式"
+		UITheme.style_button(b_fs, "secondary", 14, 16, 8)
+		_wire_btn(b_fs, func():
+			JavaScriptBridge.eval("document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(function(){})", true)
+		)
+		_add_setting_row("全屏显示", "网页版自动适配浏览器窗口与高 DPI 分辨率", b_fs)
+	else:
+		var opt_res := OptionButton.new()
+		opt_res.custom_minimum_size = Vector2(210, 36)
+		var cur_idx := 1
+		for i in settings.RESOLUTIONS.size():
+			var rv: Vector2i = settings.RESOLUTIONS[i]
+			opt_res.add_item("%d × %d" % [rv.x, rv.y], i)
+			if rv.x == int(d["width"]) and rv.y == int(d["height"]):
+				cur_idx = i
+		opt_res.selected = cur_idx
+		opt_res.item_selected.connect(func(idx: int):
+			var rv: Vector2i = settings.RESOLUTIONS[idx]
+			pending_disp["width"] = rv.x
+			pending_disp["height"] = rv.y
+		)
+		_add_setting_row("分辨率", "窗口模式下生效；点击下方“应用显示设置”确认", opt_res)
 
-	var opt_wm := OptionButton.new()
-	opt_wm.custom_minimum_size = Vector2(210, 36)
-	for i in ["窗口模式", "无边框全屏", "独占全屏"]:
-		opt_wm.add_item(i)
-	opt_wm.selected = int(d["window_mode"])
-	opt_wm.item_selected.connect(func(idx: int): pending_disp["window_mode"] = idx)
-	_add_setting_row("显示模式", "切换后 15 秒未确认将自动回退", opt_wm)
+		var opt_wm := OptionButton.new()
+		opt_wm.custom_minimum_size = Vector2(210, 36)
+		for i in ["窗口模式", "无边框全屏", "独占全屏"]:
+			opt_wm.add_item(i)
+		opt_wm.selected = int(d["window_mode"])
+		opt_wm.item_selected.connect(func(idx: int): pending_disp["window_mode"] = idx)
+		_add_setting_row("显示模式", "切换后 15 秒未确认将自动回退", opt_wm)
 
-	var cb_vs := CheckButton.new()
-	cb_vs.button_pressed = bool(d["vsync"])
-	cb_vs.toggled.connect(func(on: bool):
-		settings.data["display"]["vsync"] = on
-		pending_disp["vsync"] = on
-		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED)
-		settings.save_settings()
-	)
-	_add_setting_row("垂直同步（VSync）", "消除画面撕裂（即时生效）", cb_vs)
+		var cb_vs := CheckButton.new()
+		cb_vs.button_pressed = bool(d["vsync"])
+		cb_vs.toggled.connect(func(on: bool):
+			settings.data["display"]["vsync"] = on
+			pending_disp["vsync"] = on
+			DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if on else DisplayServer.VSYNC_DISABLED)
+			settings.save_settings()
+		)
+		_add_setting_row("垂直同步（VSync）", "消除画面撕裂（即时生效）", cb_vs)
 
-	var opt_fps := OptionButton.new()
-	opt_fps.custom_minimum_size = Vector2(210, 36)
-	var fps_sel := 0
-	for i in settings.FPS_CAPS.size():
-		var fc: int = settings.FPS_CAPS[i]
-		opt_fps.add_item("无限制" if fc == 0 else ("%d FPS" % fc), i)
-		if fc == int(d["fps_cap"]): fps_sel = i
-	opt_fps.selected = fps_sel
-	opt_fps.item_selected.connect(func(idx: int):
-		var fc: int = settings.FPS_CAPS[idx]
-		settings.data["display"]["fps_cap"] = fc
-		pending_disp["fps_cap"] = fc
-		Engine.max_fps = fc
-		settings.save_settings()
-	)
-	_add_setting_row("帧率上限", "限制最高渲染帧率以降低功耗与噪声（即时生效）", opt_fps)
+		var opt_fps := OptionButton.new()
+		opt_fps.custom_minimum_size = Vector2(210, 36)
+		var fps_sel := 0
+		for i in settings.FPS_CAPS.size():
+			var fc: int = settings.FPS_CAPS[i]
+			opt_fps.add_item("无限制" if fc == 0 else ("%d FPS" % fc), i)
+			if fc == int(d["fps_cap"]): fps_sel = i
+		opt_fps.selected = fps_sel
+		opt_fps.item_selected.connect(func(idx: int):
+			var fc: int = settings.FPS_CAPS[idx]
+			settings.data["display"]["fps_cap"] = fc
+			pending_disp["fps_cap"] = fc
+			Engine.max_fps = fc
+			settings.save_settings()
+		)
+		_add_setting_row("帧率上限", "限制最高渲染帧率以降低功耗与噪声（即时生效）", opt_fps)
 
 	var opt_q := OptionButton.new()
 	opt_q.custom_minimum_size = Vector2(210, 36)
-	for n in ["流畅（省电 / FXAA）", "精细（推荐 / MSAA 2×）", "极致（MSAA 4× / SSIL）"]:
+	var q_labels: Array = ["流畅（省电 / 轻阴影）", "精细（推荐 / 标准阴影）", "高画质（远距阴影）"] if OS.has_feature("web") else ["流畅（省电 / FXAA）", "精细（推荐 / MSAA 2×）", "极致（MSAA 4× / SSIL）"]
+	for n in q_labels:
 		opt_q.add_item(n)
 	opt_q.selected = int(d["quality"])
 	opt_q.item_selected.connect(func(idx: int):
@@ -1031,14 +1069,15 @@ func _build_tab_display():
 	)
 	_add_setting_row("对向动态车流", "在对向车道行驶的氛围车辆，不影响本车道考试公平性", cb_tr)
 
-	var apply_row := HBoxContainer.new()
-	apply_row.add_theme_constant_override("separation", 12)
-	var b_apply := Button.new()
-	b_apply.text = "应用分辨率 / 窗口模式"
-	UITheme.style_button(b_apply, "primary", 15, 20, 10)
-	_wire_btn(b_apply, func(): request_display_change.emit(pending_disp.duplicate(true)))
-	apply_row.add_child(b_apply)
-	settings_body.add_child(apply_row)
+	if not OS.has_feature("web"):
+		var apply_row := HBoxContainer.new()
+		apply_row.add_theme_constant_override("separation", 12)
+		var b_apply := Button.new()
+		b_apply.text = "应用分辨率 / 窗口模式"
+		UITheme.style_button(b_apply, "primary", 15, 20, 10)
+		_wire_btn(b_apply, func(): request_display_change.emit(pending_disp.duplicate(true)))
+		apply_row.add_child(b_apply)
+		settings_body.add_child(apply_row)
 
 func _build_tab_driving():
 	var dr: Dictionary = settings.data["driving"]
@@ -1153,6 +1192,17 @@ func _build_tab_assist():
 	)
 	_add_setting_row("练习引导强度", "仅影响练习模式与辅助考试，不影响标准模拟考试", opt_g)
 
+	var cb_simple := CheckButton.new()
+	cb_simple.button_pressed = bool(s.get("simple_mode", false))
+	cb_simple.toggled.connect(func(on: bool):
+		settings.data["assist"]["simple_mode"] = on
+		if hub_simple_cb != null:
+			hub_simple_cb.set_pressed_no_signal(on)
+		apply_assist_now.emit()
+		settings.save_settings()
+	)
+	_add_setting_row("简单模式（免左右观察）", "适合键鼠/手机上手：练习与辅助考试免除 Z/C 左右观察，保留转向灯与区间减速；标准考试不受影响", cb_simple)
+
 	var cb_sub := CheckButton.new()
 	cb_sub.button_pressed = bool(s["subtitles"])
 	cb_sub.toggled.connect(func(on: bool):
@@ -1254,50 +1304,76 @@ func _build_hud():
 	top_left_pill.add_child(tlv)
 	hud.add_child(top_left_pill)
 
-	# Top-center contextual action card (only shown when relevant)
+	# Top-center contextual action card (high-contrast, crisp border responds to active task)
 	action_card = PanelContainer.new()
 	action_card.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	action_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	action_card.offset_top = 18
-	action_card.custom_minimum_size = Vector2(360, 0)
+	action_card.custom_minimum_size = Vector2(396, 0)
 	action_card.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	action_card.add_theme_stylebox_override("panel", UITheme.box(UITheme.BG_GLASS, 12, UITheme.BORDER_SOFT, 1, 18, 12))
+	action_card.add_theme_stylebox_override("panel", UITheme.box(Color(0.05, 0.09, 0.12, 0.92), 12, Color(0.18, 0.92, 0.66, 0.68), 2, 18, 12))
 	var acv := VBoxContainer.new()
-	acv.add_theme_constant_override("separation", 5)
+	acv.add_theme_constant_override("separation", 6)
 	acv.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var ach := HBoxContainer.new()
 	ach.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	action_title = UITheme.label("", 16, UITheme.INK_PRIMARY, 700)
+	action_title = UITheme.label("", 17, UITheme.INK_PRIMARY, 700)
 	action_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	action_dist = UITheme.label("", 15, UITheme.ACCENT, 700)
+	action_dist = UITheme.label("", 16, UITheme.ACCENT, 700)
 	ach.add_child(action_title)
 	ach.add_child(action_dist)
 	acv.add_child(ach)
-	action_desc = UITheme.label("", 14, UITheme.INK_SECONDARY, 400)
+	action_desc = UITheme.label("", 14, UITheme.INK_PRIMARY, 500)
 	acv.add_child(action_desc)
-	action_keys = UITheme.label("", 12, UITheme.AMBER, 600)
+	action_keys = UITheme.label("", 13, UITheme.AMBER, 700)
 	acv.add_child(action_keys)
 
 	# Blinker >3s progress bar
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 8)
 	prow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	action_prog_lbl = UITheme.label("转向灯 0.0s / >3.0s", 12, UITheme.INK_PRIMARY, 600)
-	action_prog_lbl.custom_minimum_size = Vector2(126, 0)
+	action_prog_lbl = UITheme.label("转向灯 0.0s / >3.0s", 13, UITheme.INK_PRIMARY, 700)
+	action_prog_lbl.custom_minimum_size = Vector2(132, 0)
 	action_prog_track = ColorRect.new()
-	action_prog_track.custom_minimum_size = Vector2(160, 7)
-	action_prog_track.color = Color(1, 1, 1, 0.16)
+	action_prog_track.custom_minimum_size = Vector2(160, 8)
+	action_prog_track.color = Color(1, 1, 1, 0.20)
 	action_prog_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	action_prog_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	action_prog_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	action_prog_fill = ColorRect.new()
 	action_prog_fill.color = UITheme.AMBER
-	action_prog_fill.size = Vector2(0, 7)
+	action_prog_fill.size = Vector2(0, 8)
 	action_prog_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	action_prog_track.add_child(action_prog_fill)
 	prow.add_child(action_prog_lbl)
 	prow.add_child(action_prog_track)
 	acv.add_child(prow)
+
+	# Slowdown & observation range progress bar (shows exact relative drop % + look status)
+	zone_row = HBoxContainer.new()
+	zone_row.add_theme_constant_override("separation", 8)
+	zone_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zone_lbl = UITheme.label("区间减速 0%/35%", 12, UITheme.INK_PRIMARY, 700)
+	zone_lbl.custom_minimum_size = Vector2(126, 0)
+	zone_track = ColorRect.new()
+	zone_track.custom_minimum_size = Vector2(110, 8)
+	zone_track.color = Color(1, 1, 1, 0.20)
+	zone_track.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	zone_track.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	zone_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zone_fill = ColorRect.new()
+	zone_fill.color = UITheme.AMBER
+	zone_fill.size = Vector2(0, 8)
+	zone_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	zone_track.add_child(zone_fill)
+	zone_look_lbl = UITheme.label("左看○ 右看○", 12, UITheme.INK_SECONDARY, 700)
+	zone_look_lbl.custom_minimum_size = Vector2(92, 0)
+	zone_look_lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	zone_row.add_child(zone_lbl)
+	zone_row.add_child(zone_track)
+	zone_row.add_child(zone_look_lbl)
+	zone_row.visible = false
+	acv.add_child(zone_row)
 
 	# 45 km/h >= 5s hold bar (only shown when relevant in practice/full)
 	hold45_row = HBoxContainer.new()
@@ -1366,7 +1442,7 @@ func _build_hud():
 	toast_panel = PanelContainer.new()
 	toast_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
 	toast_panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	toast_panel.offset_top = 148
+	toast_panel.offset_top = 188
 	toast_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	toast_lbl = UITheme.label("", 15, UITheme.ACCENT, 700)
 	toast_panel.add_child(toast_lbl)
@@ -1546,6 +1622,31 @@ func update_hud(real_dt: float, st: Dictionary):
 			action_prog_track.get_parent().visible = (int(g.get("blink_req", 0)) != 0)
 			action_prog_lbl.text = "请先打%s灯 >3s" % ("左" if int(g.get("blink_req", 0)) < 0 else "右")
 			action_prog_fill.size.x = 0.0
+
+		# Slowdown & observation range feedback inside action_card
+		var has_zone: bool = g.has("zone_req_pct")
+		zone_row.visible = has_zone
+		var z_active := false
+		var z_ok := false
+		if has_zone:
+			z_active = bool(g.get("zone_active", false))
+			z_ok = bool(g.get("zone_brake_ok", false))
+			var dp := int(g.get("zone_drop_pct", 0))
+			var req := int(g.get("zone_req_pct", 35))
+			zone_lbl.text = ("%s降速 %d%%/%d%%%s" % ["区间" if z_active else "前方", dp, req, " ✓" if z_ok else ""])
+			zone_fill.color = UITheme.ACCENT if z_ok else (UITheme.AMBER if z_active else Color(0.55, 0.65, 0.72, 0.75))
+			zone_fill.size.x = zone_track.size.x * clampf(float(dp) / maxf(1.0, float(req)), 0.0, 1.0)
+			var rl := bool(g.get("relaxed_look", false))
+			if rl:
+				zone_look_lbl.text = "免观察 ✓"
+				zone_look_lbl.add_theme_color_override("font_color", UITheme.ACCENT)
+			else:
+				var zl := bool(g.get("zone_look_l", false))
+				var zr := bool(g.get("zone_look_r", false))
+				zone_look_lbl.text = "左%s 右%s" % ["✓" if zl else "○", "✓" if zr else "○"]
+				zone_look_lbl.add_theme_color_override("font_color", UITheme.ACCENT if (zl and zr) else (UITheme.AMBER if z_active else UITheme.INK_SECONDARY))
+		var b_col := UITheme.ACCENT if (z_ok or (not z_active and int(g.get("blink_req", 0)) == 0)) else UITheme.AMBER
+		action_card.add_theme_stylebox_override("panel", UITheme.box(Color(0.05, 0.09, 0.12, 0.92), 12, Color(b_col.r, b_col.g, b_col.b, 0.78), 2, 18, 12))
 
 		# 45 km/h >= 5s bar
 		var show_45 := (kind in ["practice", "demo"] or str(st.get("seg_id", "")) == "S07_STRAIGHT") and not bool(st.get("hold45_ok", false)) and float(st.get("hold45_streak", 0.0)) > 0.05
@@ -1732,15 +1833,16 @@ func show_result(summary: Dictionary, is_seg: bool, has_next_seg: bool, hazard_p
 	var assisted: bool = bool(summary.get("assisted_exam", false))
 	var score: int = int(summary.get("score", 0))
 
+	var simp_tag := "  ·  简单模式(免观察)" if bool(summary.get("simplified_look", false)) else ""
 	if is_seg:
 		result_title.text = "%s — %s" % [str(summary.get("segment_name", "分段练习")), "通过 ✓" if passed else "需重试"]
-		result_badge.text = "分段训练结算  ·  用时 %.1f s" % float(summary.get("segment_elapsed_s", 0.0))
+		result_badge.text = "分段训练结算  ·  用时 %.1f s%s" % [float(summary.get("segment_elapsed_s", 0.0)), simp_tag]
 	elif is_exam:
 		result_title.text = "模拟考试 — %s" % ("合格 ✓" if passed else "不合格")
-		result_badge.text = "辅助模拟考试（不计入标准成绩）" if assisted else "标准模拟考试"
+		result_badge.text = ("辅助模拟考试（不计入标准成绩）" if assisted else "标准模拟考试") + simp_tag
 	else:
 		result_title.text = "全程练习 — %s" % ("合格 ✓" if passed else "未通过")
-		result_badge.text = "全程练习结算"
+		result_badge.text = "全程练习结算" + simp_tag
 
 	result_score_lbl.text = "%d" % score
 	result_score_lbl.add_theme_color_override("font_color", UITheme.ACCENT if passed else UITheme.DANGER)

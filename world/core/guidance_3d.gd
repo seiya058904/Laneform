@@ -14,6 +14,9 @@ var pull_mat: StandardMaterial3D = null
 var rail_l: MeshInstance3D = null
 var rail_r: MeshInstance3D = null
 var rail_mat: StandardMaterial3D = null
+var zone_band: MeshInstance3D = null
+var zone_band_mat: StandardMaterial3D = null
+var zone_entry_bar: MeshInstance3D = null
 var zone_bar: MeshInstance3D = null
 var zone_mat: StandardMaterial3D = null
 
@@ -55,10 +58,10 @@ func _build_arrows():
 	sh.code = """
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, blend_mix;
-uniform vec4 base_color : source_color = vec4(0.18, 0.83, 0.63, 0.42);
+uniform vec4 base_color : source_color = vec4(0.18, 0.94, 0.69, 0.78);
 uniform float pulse_t = 0.0;
 void fragment(){
-	float wave = 0.62 + 0.38 * sin(pulse_t * 3.8);
+	float wave = 0.78 + 0.22 * sin(pulse_t * 4.2);
 	ALBEDO = base_color.rgb;
 	ALPHA = base_color.a * wave;
 }
@@ -79,15 +82,15 @@ void fragment(){
 	add_child(arrow_mm)
 
 func _build_pull_strip():
-	# 30 cm tolerance strip right inside white edge line (d = -12.095 -> [-12.095, -11.795])
+	# 36 cm high-visibility corridor right inside white edge line (d = -12.095 -> [-12.095, -11.795])
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(96.0, 0.30)
+	pm.size = Vector2(96.0, 0.36)
 	pull_mat = StandardMaterial3D.new()
 	pull_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	pull_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	pull_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	pull_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	pull_mat.albedo_color = Color(0.18, 0.84, 0.62, 0.34)
+	pull_mat.albedo_color = Color(0.18, 0.92, 0.66, 0.68)
 	pull_strip = MeshInstance3D.new()
 	pull_strip.mesh = pm
 	pull_strip.material_override = pull_mat
@@ -97,13 +100,13 @@ func _build_pull_strip():
 
 func _build_straight_rails():
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(100.0, 0.08)
+	pm.size = Vector2(100.0, 0.13)
 	rail_mat = StandardMaterial3D.new()
 	rail_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	rail_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	rail_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	rail_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	rail_mat.albedo_color = Color(0.18, 0.84, 0.62, 0.48)
+	rail_mat.albedo_color = Color(0.18, 0.92, 0.66, 0.78)
 	rail_l = MeshInstance3D.new()
 	rail_l.mesh = pm
 	rail_l.material_override = rail_mat
@@ -118,15 +121,37 @@ func _build_straight_rails():
 	add_child(rail_r)
 
 func _build_zone_bar():
-	# Subtle horizontal threshold marker right before crosswalk/bus/signal stop line
+	# Full slowdown/observation approach corridor + crisp entry & stop boundary lines
+	var bm := PlaneMesh.new()
+	bm.size = Vector2(1.0, 10.6)
+	zone_band_mat = StandardMaterial3D.new()
+	zone_band_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	zone_band_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	zone_band_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	zone_band_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	zone_band_mat.albedo_color = Color(1.0, 0.68, 0.12, 0.28)
+	zone_band = MeshInstance3D.new()
+	zone_band.mesh = bm
+	zone_band.material_override = zone_band_mat
+	zone_band.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zone_band.visible = false
+	add_child(zone_band)
+
 	var pm := PlaneMesh.new()
-	pm.size = Vector2(0.7, 9.6)
+	pm.size = Vector2(1.15, 10.6)
 	zone_mat = StandardMaterial3D.new()
 	zone_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	zone_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	zone_mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	zone_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	zone_mat.albedo_color = Color(0.96, 0.66, 0.16, 0.36)
+	zone_mat.albedo_color = Color(1.0, 0.68, 0.12, 0.86)
+	zone_entry_bar = MeshInstance3D.new()
+	zone_entry_bar.mesh = pm
+	zone_entry_bar.material_override = zone_mat
+	zone_entry_bar.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	zone_entry_bar.visible = false
+	add_child(zone_entry_bar)
+
 	zone_bar = MeshInstance3D.new()
 	zone_bar.mesh = pm
 	zone_bar.material_override = zone_mat
@@ -163,13 +188,13 @@ func step(real_dt: float, s_pos: float, player_pos: Vector3, d: float, guide_lev
 		var pitch: float = guide.sample(s, guide.PITCH)
 		var roll: float = guide.sample(s, guide.ROLL)
 		var b := Basis(Vector3.UP, -yaw) * Basis(Vector3.BACK, pitch) * Basis(Vector3.RIGHT, roll)
-		var sc := 0.85 if i < 2 else (1.0 - float(i) * 0.04)
-		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * sc), Vector3(px, py + 0.08, pz)))
+		var sc := 1.12 if i < 3 else maxf(0.84, 1.08 - float(i) * 0.03)
+		mm.set_instance_transform(i, Transform3D(b.scaled(Vector3.ONE * sc), Vector3(px, py + 0.11, pz)))
 
-	# Highlight color responds subtly to active task urgency
+	# High-contrast color responds clearly to active task urgency
 	var px_now := player_pos.x
 	var urgent: bool = judge.sig_dir != 0 and judge.sig_age <= 3.0
-	var col := Color(0.96, 0.65, 0.14, 0.44) if urgent else Color(0.18, 0.83, 0.63, 0.36)
+	var col := Color(1.0, 0.67, 0.12, 0.86) if urgent else Color(0.18, 0.94, 0.69, 0.74)
 	arrow_mat.set_shader_parameter("base_color", col)
 
 	# Straight-line ±30 cm rails
@@ -183,12 +208,12 @@ func step(real_dt: float, s_pos: float, player_pos: Vector3, d: float, guide_lev
 		elif not _straight_locked or px_now < 1770.0:
 			_straight_ref_d = d
 		var err := absf(d - _straight_ref_d) if judge.straight_active else 0.0
-		rail_mat.albedo_color = Color(0.94, 0.33, 0.31, 0.65) if err > 0.25 else (Color(0.96, 0.65, 0.14, 0.56) if err > 0.18 else Color(0.18, 0.84, 0.62, 0.48))
+		rail_mat.albedo_color = Color(0.96, 0.30, 0.28, 0.92) if err > 0.25 else (Color(1.0, 0.68, 0.14, 0.86) if err > 0.18 else Color(0.18, 0.92, 0.66, 0.78))
 		var rx := 1825.0
 		var z_mid: float = guide.mid(rx)
 		var yaw_r := atan2(guide.mid(rx + 2.0) - z_mid, 2.0)
 		var b_r := Basis(Vector3.UP, -yaw_r)
-		var y_r: float = guide.level(rx, _straight_ref_d) + 0.075
+		var y_r: float = guide.level(rx, _straight_ref_d) + 0.095
 		rail_l.position = Vector3(rx, y_r, z_mid + _straight_ref_d - 0.30)
 		rail_l.basis = b_r
 		rail_r.position = Vector3(rx, y_r, z_mid + _straight_ref_d + 0.30)
@@ -202,37 +227,69 @@ func step(real_dt: float, s_pos: float, player_pos: Vector3, d: float, guide_lev
 	if near_pull:
 		var gap := (d - 0.852) - (-12.095)
 		if gap < -0.02 or gap > 0.50:
-			pull_mat.albedo_color = Color(0.96, 0.65, 0.14, 0.36) if gap > 0.50 else Color(0.94, 0.33, 0.31, 0.50)
+			pull_mat.albedo_color = Color(1.0, 0.68, 0.14, 0.72) if gap > 0.50 else Color(0.96, 0.30, 0.28, 0.86)
 		elif gap <= 0.30:
-			pull_mat.albedo_color = Color(0.18, 0.84, 0.62, 0.48)
+			pull_mat.albedo_color = Color(0.18, 0.94, 0.68, 0.86)
 		else:
-			pull_mat.albedo_color = Color(0.96, 0.72, 0.18, 0.44)
+			pull_mat.albedo_color = Color(1.0, 0.74, 0.18, 0.80)
 		var cx := 1962.0
 		var zd: float = guide.mid(cx) - 11.945
 		var yaw_p := atan2(guide.mid(cx + 2.0) - guide.mid(cx), 2.0)
-		pull_strip.position = Vector3(cx, guide.level(cx, -11.945) + 0.075, zd)
+		pull_strip.position = Vector3(cx, guide.level(cx, -11.945) + 0.095, zd)
 		pull_strip.basis = Basis(Vector3.UP, -yaw_p)
 
-	# Slowdown approach zone marker bar for crosswalk / bus / signal / 2nd crossing
-	var show_bar := false
-	var bar_pos := Vector3.ZERO
-	var bar_yaw := 0.0
-	if player_pos.x >= 84.0 and player_pos.x <= 103.0 and player_pos.z >= 91.0 and player_pos.z <= 135.0:
-		show_bar = true
-		bar_pos = Vector3(94.55, 0.075, 111.5)
-		bar_yaw = -PI * 0.5
-		zone_mat.albedo_color = Color(0.96, 0.66, 0.16, 0.40)
+	# Full slowdown & observation approach range band (matches exact judge.gd windows!)
+	var show_zone := false
+	var z_len := 35.0
+	var band_pos := Vector3.ZERO
+	var entry_pos := Vector3.ZERO
+	var stop_pos := Vector3.ZERO
+	var z_yaw := 0.0
+	var z_ok := false
+	if player_pos.x >= 84.0 and player_pos.x <= 103.0 and player_pos.z >= 90.0 and player_pos.z <= 165.0:
+		show_zone = true
+		z_len = 25.0
+		var y0: float = guide.level(94.55, 0.0) + 0.09
+		entry_pos = Vector3(94.55, y0, 116.5)
+		stop_pos = Vector3(94.55, y0, 91.5)
+		band_pos = Vector3(94.55, y0 - 0.01, 104.0)
+		z_yaw = -PI * 0.5
+		var w7: Dictionary = judge.win.get("R07_CAMPUS_WALK", {})
+		z_ok = (not w7.is_empty()) and judge._check_brake_pass("R07_CAMPUS_WALK", w7)
 	elif d > 0.0 and d < 13.0:
-		for xl in [429.27, 1131.0, 1326.0]:
-			if px_now >= xl - 70.0 and px_now <= xl + 2.0:
-				var bx: float = xl - 30.0
-				var bz: float = guide.mid(bx) + 6.83
-				bar_pos = Vector3(bx, guide.level(bx, 6.83) + 0.08, bz)
-				bar_yaw = atan2(guide.mid(bx + 2.0) - guide.mid(bx), 2.0)
-				zone_mat.albedo_color = Color(0.96, 0.66, 0.16, 0.36) if px_now < xl - 30.0 else Color(0.18, 0.84, 0.62, 0.38)
-				show_bar = true
+		for pair in [["R11_BUS_STOP", 429.27, 35.0], ["R12_SIGNAL_CROSS", 1131.0, 35.0], ["R13_SECOND_CROSS", 1326.0, 35.0]]:
+			var zid: String = pair[0]
+			var xl: float = pair[1]
+			var span: float = pair[2]
+			if px_now >= xl - 95.0 and px_now <= xl + 3.0 and judge.states.get(zid, "") == "pending":
+				z_len = span
+				var ex: float = xl - span
+				var mx: float = xl - span * 0.5
+				var ey: float = guide.level(ex, 6.83) + 0.09
+				var my: float = guide.level(mx, 6.83) + 0.08
+				var sy: float = guide.level(xl, 6.83) + 0.09
+				entry_pos = Vector3(ex, ey, guide.mid(ex) + 6.83)
+				band_pos = Vector3(mx, my, guide.mid(mx) + 6.83)
+				stop_pos = Vector3(xl, sy, guide.mid(xl) + 6.83)
+				z_yaw = atan2(guide.mid(mx + 2.0) - guide.mid(mx), 2.0)
+				var wz: Dictionary = judge.win.get(zid, {})
+				z_ok = (not wz.is_empty()) and judge._check_brake_pass(zid, wz)
+				show_zone = true
 				break
-	zone_bar.visible = show_bar
-	if show_bar:
-		zone_bar.position = bar_pos
-		zone_bar.basis = Basis(Vector3.UP, -bar_yaw)
+	zone_band.visible = show_zone
+	zone_entry_bar.visible = show_zone
+	zone_bar.visible = show_zone
+	if show_zone:
+		var zb := Basis(Vector3.UP, -z_yaw)
+		zone_band.position = band_pos
+		zone_band.basis = zb.scaled(Vector3(z_len, 1.0, 1.0))
+		zone_entry_bar.position = entry_pos
+		zone_entry_bar.basis = zb
+		zone_bar.position = stop_pos
+		zone_bar.basis = zb
+		if z_ok:
+			zone_band_mat.albedo_color = Color(0.18, 0.92, 0.64, 0.28)
+			zone_mat.albedo_color = Color(0.18, 0.94, 0.68, 0.88)
+		else:
+			zone_band_mat.albedo_color = Color(1.0, 0.68, 0.12, 0.28)
+			zone_mat.albedo_color = Color(1.0, 0.68, 0.12, 0.86)

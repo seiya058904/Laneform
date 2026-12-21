@@ -71,12 +71,24 @@ func solid(kind:String)->StaticBody3D:
 	return body
 
 func build(base:String="res://geo/map"):
+	_build_internal(base, null, Callable())
+
+func build_async(tree:SceneTree, progress_cb:Callable, base:String="res://geo/map"):
+	await _build_internal(base, tree, progress_cb)
+
+func _build_internal(base:String, tree:SceneTree, progress_cb:Callable):
 	var f=FileAccess.open(base+".bin",FileAccess.READ)
 	if f==null or f.get_buffer(4).get_string_from_ascii()!="JX02":
 		push_error("Invalid geometry "+base)
 		return
+	var use_yield:bool=(tree!=null)
+	var slice_start:=Time.get_ticks_msec()
 	if not skip_visual:
 		models("res://geo/plants.bin")
+	if use_yield:
+		if progress_cb.is_valid(): progress_cb.call(0.08, "正在读取道路与建筑网格…")
+		await tree.process_frame
+		slice_start=Time.get_ticks_msec()
 	var meshes=f.get_32()
 	var batches=f.get_32()
 	var bodies=f.get_32()
@@ -101,6 +113,10 @@ func build(base:String="res://geo/map"):
 			var owner=body.create_shape_owner(body)
 			body.shape_owner_add_shape(owner,shape)
 			collisions+=1
+		if use_yield and Time.get_ticks_msec()-slice_start>220:
+			if progress_cb.is_valid(): progress_cb.call(0.08+0.30*float(i)/maxf(1.0,float(meshes)), "正在构建道路与建筑… %d%%"%int(100.0*i/maxf(1.0,float(meshes))))
+			await tree.process_frame
+			slice_start=Time.get_ticks_msec()
 	var merged_batches:Dictionary={}
 	for i in batches:
 		var part=f.get_pascal_string()
@@ -110,9 +126,6 @@ func build(base:String="res://geo/map"):
 		if not skip_visual:
 			var raw=buf.to_float32_array()
 			var count=int(raw.size()/16.)
-			# Tiered spatial cells: merge tiny box/pole/ball primitives (360m) to cut draw calls,
-			# keep bushes/tufts at 120m, and tighten heavy trees/parked cars to 60m for sharp frustum,
-			# visibility-range, and shadow-cascade culling.
 			var cell_size=360. if (part in ["box","pole","ball"]) else (120. if (k in ["bush","tuft"] or part=="hedgewood") else 60.)
 			for j in count:
 				var off=j*16
@@ -126,9 +139,16 @@ func build(base:String="res://geo/map"):
 				dst.resize(pos_old+16)
 				for c in 16:
 					dst[pos_old+c]=raw[off+c]
+		if use_yield and Time.get_ticks_msec()-slice_start>220:
+			if progress_cb.is_valid(): progress_cb.call(0.38+0.20*float(i)/maxf(1.0,float(batches)), "正在归类植被与设施… %d%%"%int(100.0*i/maxf(1.0,float(batches))))
+			await tree.process_frame
+			slice_start=Time.get_ticks_msec()
 	if not skip_visual:
 		_add_west_horizon_trees(merged_batches)
-		for item in merged_batches.values():
+		var vals:Array=merged_batches.values()
+		var vn:int=vals.size()
+		for vi in vn:
+			var item=vals[vi]
 			var part:String=item[0]
 			var k:String=item[1]
 			var dist:int=item[2]
@@ -147,6 +167,10 @@ func build(base:String="res://geo/map"):
 				if is_hedgewood:
 					node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				instances+=node.multimesh.instance_count
+			if use_yield and Time.get_ticks_msec()-slice_start>220:
+				if progress_cb.is_valid(): progress_cb.call(0.58+0.24*float(vi)/maxf(1.0,float(vn)), "正在布置树木与车辆… %d%%"%int(100.0*vi/maxf(1.0,float(vn))))
+				await tree.process_frame
+				slice_start=Time.get_ticks_msec()
 	for i in bodies:
 		var kind=f.get_pascal_string()
 		var typ=f.get_pascal_string()
@@ -174,9 +198,14 @@ func build(base:String="res://geo/map"):
 			body.shape_owner_set_transform(owner,Transform3D(basis.orthonormalized(),origin))
 			body.shape_owner_add_shape(owner,shape)
 			collisions+=1
+		if use_yield and Time.get_ticks_msec()-slice_start>220:
+			if progress_cb.is_valid(): progress_cb.call(0.82+0.15*float(i)/maxf(1.0,float(bodies)), "正在建立物理碰撞… %d%%"%int(100.0*i/maxf(1.0,float(bodies))))
+			await tree.process_frame
+			slice_start=Time.get_ticks_msec()
 	assert(f.get_position()==f.get_length())
 	f.close()
 	extra=JSON.parse_string(FileAccess.get_file_as_string(base+".json"))
+	if use_yield and progress_cb.is_valid(): progress_cb.call(1.0, "正在进入主菜单…")
 	print("District ",tiles," tiles, ",instances," instances, ",collisions," contact shapes, ",Time.get_ticks_msec()," ms")
 
 func _add_west_horizon_trees(merged_batches:Dictionary):

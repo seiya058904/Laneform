@@ -123,6 +123,7 @@ static func _default_data() -> Dictionary:
 			"ui_scale": 1.0,
 			"reduce_motion": false,
 			"assisted_exam_default": false,
+			"simple_mode": false,
 			"touch_mode": 0, # 0 auto (on mobile), 1 always on, 2 always off
 		},
 		"keys": DEFAULT_KEYS.duplicate(),
@@ -244,6 +245,7 @@ func _merge_validated(raw: Dictionary):
 		data["assist"]["ui_scale"] = clampf(float(s.get("ui_scale", 1.0)), 0.85, 1.35)
 		data["assist"]["reduce_motion"] = bool(s.get("reduce_motion", false))
 		data["assist"]["assisted_exam_default"] = bool(s.get("assisted_exam_default", false))
+		data["assist"]["simple_mode"] = bool(s.get("simple_mode", false))
 		data["assist"]["touch_mode"] = clampi(int(s.get("touch_mode", 0)), 0, 2)
 	if raw.get("keys") is Dictionary:
 		var ks: Dictionary = raw["keys"]
@@ -369,6 +371,10 @@ func matches_event(action: String, keycode: int) -> bool:
 
 func apply_display_to_engine(win: Window):
 	if win == null:
+		return
+	# Web browser owns canvas dimensions, DPR, and VSync via requestAnimationFrame.
+	# Calling win.size = (1600, 900) on Web clips the WebGL viewport to the bottom-left corner!
+	if OS.has_feature("web"):
 		return
 	var d: Dictionary = data["display"]
 	DisplayServer.window_set_vsync_mode(

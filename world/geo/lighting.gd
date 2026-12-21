@@ -63,12 +63,14 @@ func quality(q:int):
 	sun.light_angular_distance=[0.,.72,1.48][q] if not is_web else [0.,0.35,0.72][q]
 	sun.shadow_blur=[1.,1.15,1.36][q]
 	if is_web:
-		environment.tonemap_mode=Environment.TONE_MAPPER_FILMIC
-		environment.tonemap_exposure=0.88
-		environment.ambient_light_energy=0.64
-		environment.fog_light_color=Color("cfd8e0")
-		environment.fog_density=0.00038
-		sun.light_energy=1.38
+		environment.tonemap_mode=Environment.TONE_MAPPER_AGX
+		environment.tonemap_exposure=1.00
+		environment.ambient_light_color=Color("d0dfee")
+		environment.ambient_light_energy=0.88
+		environment.fog_light_color=Color("dce4ec")
+		environment.fog_density=0.00046
+		sun.light_color=Color("f6f8fc")
+		sun.light_energy=1.65
 		view.msaa_3d=Viewport.MSAA_DISABLED
 		view.screen_space_aa=Viewport.SCREEN_SPACE_AA_DISABLED
 		RenderingServer.directional_shadow_atlas_set_size([1024,2048,2048][q],true)

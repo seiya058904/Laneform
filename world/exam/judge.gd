@@ -128,6 +128,16 @@ var active_dist_m := -1.0
 
 # Demo observation hook (set true only by verified autopilot events)
 var demo_mode := false
+# Simple mode (practice & assisted exam ONLY; strictly forced false in standard exam!)
+var relaxed_look := false
+
+func set_relaxed_look(on: bool):
+	relaxed_look = on and (not exam_mode or assisted_exam)
+
+func _look_ok(wl: bool, wr: bool, need_l: bool, need_r: bool) -> bool:
+	if relaxed_look:
+		return true
+	return (not need_l or wl) and (not need_r or wr)
 
 func _init(rules_path: String = RULE_PATH):
 	var raw = FileAccess.get_file_as_string(rules_path)
@@ -143,6 +153,8 @@ func reset(is_exam: bool, is_demo: bool = false, is_assisted: bool = false):
 	active = true
 	exam_mode = is_exam
 	assisted_exam = is_exam and is_assisted
+	if exam_mode and not assisted_exam:
+		relaxed_look = false
 	demo_mode = is_demo
 	segment_id = ""
 	segment_name = ""
@@ -340,7 +352,9 @@ func _ensure_win(id: String, speed: float) -> Dictionary:
 		win[id] = {
 			"entered": true,
 			"entry_speed": speed,
+			"peak_speed": speed,
 			"min_speed": speed,
+			"max_drop_frac": 0.0,
 			"braked": false,
 			"max_decel": 0.0,
 			"look_l": false,
@@ -357,9 +371,14 @@ func _update_approach(id: String, speed: float, decel: float, braking: bool, loo
 	var w = _ensure_win(id, speed)
 	if w["done"]:
 		return w
-	w["min_speed"] = minf(w["min_speed"], speed)
-	w["max_decel"] = maxf(w["max_decel"], decel)
-	if braking and (decel >= 0.35 or w["entry_speed"] - speed >= 0.35 or speed <= 2.2):
+	if speed > float(w["peak_speed"]):
+		w["peak_speed"] = speed
+	w["min_speed"] = minf(float(w["min_speed"]), speed)
+	var pk: float = float(w["peak_speed"])
+	if pk > 0.5:
+		w["max_drop_frac"] = maxf(float(w["max_drop_frac"]), (pk - speed) / pk)
+	w["max_decel"] = maxf(float(w["max_decel"]), decel)
+	if braking and (decel >= 0.25 or pk - speed >= 0.25 or speed <= 2.8):
 		w["braked"] = true
 	if look_l_now:
 		w["look_l"] = true
@@ -374,10 +393,14 @@ func _update_approach(id: String, speed: float, decel: float, braking: bool, loo
 	return w
 
 func _check_brake_pass(id: String, w: Dictionary) -> bool:
-	var min_drop: float = float(_rule_val(id, "min_drop_mps", 0.8))
-	var min_decel: float = float(_rule_val(id, "min_decel_mps2", 0.6))
-	var drop: float = w["entry_speed"] - w["min_speed"]
-	return (w["braked"] and (drop >= min_drop or w["max_decel"] >= min_decel or w["min_speed"] <= 2.8))
+	var pk: float = float(w.get("peak_speed", w.get("entry_speed", 0.0)))
+	var min_s: float = float(w.get("min_speed", pk))
+	# Already creeping at very low speed (<= 10.8 km/h): gentle brake tap or <= 8 km/h is fair & passes.
+	if pk <= 3.0:
+		return bool(w.get("braked", false)) or min_s <= 2.2
+	var min_frac: float = float(_rule_val(id, "min_drop_frac", 0.35))
+	var max_frac: float = float(w.get("max_drop_frac", 0.0))
+	return bool(w.get("braked", false)) and (max_frac >= min_frac or min_s <= 3.5)
 
 func _check_blink_strict(req_dir: int, min_gt_s: float = 3.0) -> bool:
 	return sig_dir == req_dir and sig_age > min_gt_s
@@ -471,10 +494,10 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 		var yaw_diff4 = wrapf(yaw - (-PI * 0.5), -PI, PI)
 		if yaw_diff4 < -deg_to_rad(14.0): # turning left toward -180 deg (east)
 			var b_ok = _check_blink_strict(-1, 3.0)
-			var l_ok = w4["look_l"] or (sim_t - last_look_l <= 5.0)
+			var l_ok = _look_ok(bool(w4["look_l"]) or (sim_t - last_look_l <= 5.0), true, true, false)
 			w4["done"] = true
 			if b_ok and l_ok:
-				_record("R04_START_EXIT", true, "起步出位：左灯 >3s 且完成左后观察", 0, false, "左灯 >3.0s + 左观察", "已达标")
+				_record("R04_START_EXIT", true, "起步出位：左灯 >3s" + ("（简单模式免观察）" if relaxed_look else " 且完成左后观察"), 0, false, "左灯 >3.0s" + ("" if relaxed_look else " + 左观察"), "已达标")
 			elif not b_ok:
 				var age4 := sig_age if sig_dir == -1 else 0.0
 				_record("R04_START_EXIT", false, "起步出位：左转向灯未满 >3s（当前 %.1fs）" % age4, 100, true, "左灯 >3.0s", "%.1fs" % age4)
@@ -490,15 +513,16 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 		if x < 103.5 and turned_r > deg_to_rad(15.0) and turned_r < deg_to_rad(130.0):
 			var b_ok = _check_blink_strict(1, 3.0)
 			var br_ok = _check_brake_pass("R05_CAMPUS_RIGHT", w5)
-			var lk_ok = (w5["look_l"] or sim_t - last_look_l <= 6.0) and (w5["look_r"] or sim_t - last_look_r <= 6.0)
+			var lk_ok = _look_ok(bool(w5["look_l"]) or sim_t - last_look_l <= 6.0, bool(w5["look_r"]) or sim_t - last_look_r <= 6.0, true, true)
 			w5["done"] = true
 			if b_ok and br_ok and lk_ok:
-				_record("R05_CAMPUS_RIGHT", true, "校内右转：右灯 >3s、提前减速并左右观察", 0, false, "右灯 >3s+减速+左右观察", "已达标")
+				_record("R05_CAMPUS_RIGHT", true, "校内右转：右灯 >3s、区间减速达标" + ("（免观察）" if relaxed_look else "并左右观察"), 0, false, "右灯 >3s+减速", "已达标")
 			elif not b_ok:
 				var age5 := sig_age if sig_dir == 1 else 0.0
 				_record("R05_CAMPUS_RIGHT", false, "校内右转：右灯未满 >3s（当前 %.1fs）" % age5, 100, true, "右灯 >3.0s", "%.1fs" % age5)
 			elif not br_ok:
-				_record("R05_CAMPUS_RIGHT", false, "校内右转：转弯前未有效减速", 100, true, "入弯前轻踩刹车减速", "未有效减速")
+				var dp5 := int(round(float(w5.get("max_drop_frac", 0.0)) * 100.0))
+				_record("R05_CAMPUS_RIGHT", false, "校内右转：入弯区间内仅降速 %d%%（需约 ≥35%%）" % dp5, 100, true, "入弯前减速 ≥35%", "降速 %d%%" % dp5)
 			else:
 				_record("R05_CAMPUS_RIGHT", false, "校内右转：转弯前未完成左右观察（%s/%s）" % [_k("look_left"), _k("look_right")], 20, false, "左右观察", "未触发")
 
@@ -514,27 +538,28 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 		elif states["R06_SCHOOL_30"] == "pending" and prev_z >= 91.0 and z < 91.0 and x >= 84.0 and x <= 103.0:
 			_record("R06_SCHOOL_30", true, "学校区域全程未超 30 km/h", 0, false, "≤ 30.0 km/h", "全程合规")
 
-	# R07: Campus crosswalk (approach 20 m before z=91.5 -> z in [91.5, 111.5])
+	# R07: Campus crosswalk (approach 25 m before z=91.5 -> z in [91.5, 116.5])
 	if _rule_enabled("R07_CAMPUS_WALK"):
 		if states["R07_CAMPUS_WALK"] == "pending" and x >= 84.0 and x <= 103.0:
-			if z <= 111.5 and z >= 91.5:
+			if z <= 116.5 and z >= 91.5:
 				active_task = "校内人行横道"
 				active_dist_m = maxf(0.0, z - 91.5)
 				_update_approach("R07_CAMPUS_WALK", speed, decel, braking, look_l_now, look_r_now, dt)
 			if prev_z > 91.5 and z <= 91.5:
 				var w7 = win.get("R07_CAMPUS_WALK", {})
 				if w7.is_empty():
-					_record("R07_CAMPUS_WALK", false, "校内横道：未进入减速区即通过", 100, true, "前 20 m 内减速观察", "直接通过")
+					_record("R07_CAMPUS_WALK", false, "校内横道：未在 25 m 减速区内操作即过线", 100, true, "前 25 m 内减速观察", "直接通过")
 				else:
 					w7["done"] = true
 					var br_ok = _check_brake_pass("R07_CAMPUS_WALK", w7)
-					var lk_ok = w7["look_l"] and w7["look_r"]
+					var lk_ok = _look_ok(bool(w7["look_l"]), bool(w7["look_r"]), true, true)
 					if br_ok and lk_ok:
-						_record("R07_CAMPUS_WALK", true, "校内横道：前 20 m 内减速并左右观察", 0, false, "减速+左右观察", "已达标")
+						_record("R07_CAMPUS_WALK", true, "校内横道：25 m 区间减速达标" + ("（免观察）" if relaxed_look else "并左右观察"), 0, false, "区间减速", "已达标")
 					elif not br_ok:
-						_record("R07_CAMPUS_WALK", false, "校内横道：前 20 m 内未有效踩刹车减速", 100, true, "前 20 m 有效减速", "未有效减速")
+						var dp7 := int(round(float(w7.get("max_drop_frac", 0.0)) * 100.0))
+						_record("R07_CAMPUS_WALK", false, "校内横道：25 m 区间内仅降速 %d%%（需约 ≥35%%）" % dp7, 100, true, "区间减速 ≥35%", "降速 %d%%" % dp7)
 					else:
-						_record("R07_CAMPUS_WALK", false, "校内横道：前 20 m 内未完成左右观察（%s/%s）" % [_k("look_left"), _k("look_right")], 20, false, "左右观察", "缺少观察")
+						_record("R07_CAMPUS_WALK", false, "校内横道：25 m 区间内未完成左右观察（%s/%s）" % [_k("look_left"), _k("look_right")], 20, false, "左右观察", "缺少观察")
 		# Forbid stopping ON campus crosswalk
 		if x >= 84.0 and x <= 103.0 and z >= 85.5 and z <= 90.5 and speed < 0.05:
 			var cw = _ensure_win("R07_WALK_STOP", speed)
@@ -553,14 +578,15 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 			w8["done"] = true
 			var b_ok = _check_blink_strict(1, 3.0)
 			var br_ok = _check_brake_pass("R08_GATE_RIGHT", w8)
-			var lk_ok = (w8["look_l"] or sim_t - last_look_l <= 6.0) and (w8["look_r"] or sim_t - last_look_r <= 6.0)
+			var lk_ok = _look_ok(bool(w8["look_l"]) or sim_t - last_look_l <= 6.0, bool(w8["look_r"]) or sim_t - last_look_r <= 6.0, true, true)
 			if b_ok and br_ok and lk_ok:
-				_record("R08_GATE_RIGHT", true, "校门右转：右灯 >3s、减速并左右观察", 0, false, "右灯 >3s+减速+左右观察", "已达标")
+				_record("R08_GATE_RIGHT", true, "校门右转：右灯 >3s、减速达标" + ("（免观察）" if relaxed_look else "并左右观察"), 0, false, "右灯 >3s+减速", "已达标")
 			elif not b_ok:
 				var age8 := sig_age if sig_dir == 1 else 0.0
 				_record("R08_GATE_RIGHT", false, "校门右转：右灯未满 >3s（当前 %.1fs）" % age8, 100, true, "右灯 >3.0s", "%.1fs" % age8)
 			elif not br_ok:
-				_record("R08_GATE_RIGHT", false, "校门右转：转弯前未有效减速", 100, true, "入弯前减速", "未有效减速")
+				var dp8 := int(round(float(w8.get("max_drop_frac", 0.0)) * 100.0))
+				_record("R08_GATE_RIGHT", false, "校门右转：入弯区间内仅降速 %d%%（需约 ≥35%%）" % dp8, 100, true, "入弯前减速 ≥35%", "降速 %d%%" % dp8)
 			else:
 				_record("R08_GATE_RIGHT", false, "校门右转：未完成左右观察（%s/%s）" % [_k("look_left"), _k("look_right")], 20, false, "左右观察", "缺少观察")
 
@@ -572,9 +598,9 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 		if prev_d >= 12.6 and d < 12.6:
 			w9["done"] = true
 			var b_ok = _check_blink_strict(-1, 3.0)
-			var lk_ok = w9["look_l"] or (sim_t - last_look_l <= 6.0)
+			var lk_ok = _look_ok(bool(w9["look_l"]) or (sim_t - last_look_l <= 6.0), true, true, false)
 			if b_ok and lk_ok:
-				_record("R09_MAIN_MERGE", true, "汇入主路：左灯 >3s 且左后观察完成", 0, false, "左灯 >3s+左观察", "已达标")
+				_record("R09_MAIN_MERGE", true, "汇入主路：左灯 >3s" + ("（免观察）" if relaxed_look else " 且左后观察完成"), 0, false, "左灯 >3s", "已达标")
 			elif not b_ok:
 				var age9 := sig_age if sig_dir == -1 else 0.0
 				_record("R09_MAIN_MERGE", false, "汇入主路：左灯未满 >3s（当前 %.1fs）" % age9, 100, true, "左灯 >3.0s", "%.1fs" % age9)
@@ -593,7 +619,7 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 			if not _check_blink_strict(1, 3.0):
 				var agep := sig_age if sig_dir == 1 else 0.0
 				_record("R16_PULLOVER", false, "靠边停车向右变道前右灯未满 >3s（当前 %.1fs）" % agep, 100, true, "右灯 >3.0s", "%.1fs" % agep)
-			if not (sim_t - last_look_r <= 6.0):
+			if not _look_ok(true, sim_t - last_look_r <= 6.0, false, true):
 				_record("R16_PULLOVER", false, "靠边停车变道前未按 %s 模拟右后观察" % _k("look_right"), 20, false, "右后观察", "未触发")
 		elif uturn_waiting_exit or (x >= 2168.0 and not outbound and prev_lane == 0):
 			pass
@@ -624,19 +650,19 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 				if not demo_mode:
 					set_signal(0)
 
-	# R11: Bus stop (sign at x=429.27, approach [399.27, 429.27], outbound)
+	# R11: Bus stop (sign at x=429.27, approach [394.27, 429.27], outbound)
 	if _rule_enabled("R11_BUS_STOP"):
-		_step_outbound_zone("R11_BUS_STOP", 429.27, 30.0, "公交车站", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
+		_step_outbound_zone("R11_BUS_STOP", 429.27, 35.0, "公交车站", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
 
-	# R12: Signalized intersection (stop line x=1131.0, approach [1101.0, 1131.0], outbound)
+	# R12: Signalized intersection (stop line x=1131.0, approach [1096.0, 1131.0], outbound)
 	if _rule_enabled("R12_SIGNAL_CROSS"):
 		if outbound and d > 0.0 and d < 12.6 and prev_x <= 1131.0 and x > 1131.0 and signal_phase == 0:
 			_record("R12_SIGNAL_CROSS", false, "信号灯路口闯红灯", 100, true, "红灯停在停止线前", "红灯通过")
-		_step_outbound_zone("R12_SIGNAL_CROSS", 1131.0, 30.0, "信号灯路口", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
+		_step_outbound_zone("R12_SIGNAL_CROSS", 1131.0, 35.0, "信号灯路口", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
 
-	# R13: Second crossing (stop line x=1326.0, approach [1296.0, 1326.0], outbound)
+	# R13: Second crossing (stop line x=1326.0, approach [1291.0, 1326.0], outbound)
 	if _rule_enabled("R13_SECOND_CROSS"):
-		_step_outbound_zone("R13_SECOND_CROSS", 1326.0, 30.0, "第二处过街路口", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
+		_step_outbound_zone("R13_SECOND_CROSS", 1326.0, 35.0, "第二处过街路口", x, d, outbound, speed, decel, braking, look_l_now, look_r_now, dt)
 
 	# R14: Straight-line 100 m (x in [1775, 1875], outbound)
 	if _rule_enabled("R14_STRAIGHT_100M") and outbound and d > 0.0 and d < 12.6:
@@ -676,7 +702,7 @@ func step(dt: float, s_pos: float, pos: Vector3, yaw: float, speed_signed: float
 			var wu = _ensure_win("R15_UTURN", speed)
 			var lane_ok = prev_lane == 1
 			var b_ok = _check_blink_strict(-1, 3.0)
-			var lk_ok = wu["look_r"] or (sim_t - last_look_r <= 6.0)
+			var lk_ok = _look_ok(true, bool(wu["look_r"]) or (sim_t - last_look_r <= 6.0), false, true)
 			if not lane_ok:
 				_record("R15_UTURN", false, "掉头前未处于最左侧第一车道", 100, true, "第 1 车道（最左）", "第 %d 车道" % prev_lane)
 			elif not b_ok:
@@ -766,15 +792,16 @@ func _step_outbound_zone(id: String, x_line: float, approach_m: float, title: St
 	if prev_x < x_line and x >= x_line:
 		var w = win.get(id, {})
 		if w.is_empty():
-			_record(id, false, "%s：未经过减速区即通过" % title, 100, true)
+			_record(id, false, "%s：未在 %.0f m 减速区内操作即过线" % [title, approach_m], 100, true, "前 %.0f m 内减速" % approach_m, "未进入区间操作")
 			return
 		w["done"] = true
 		var br_ok = _check_brake_pass(id, w)
-		var lk_ok = w["look_l"] and w["look_r"]
+		var lk_ok = _look_ok(bool(w["look_l"]), bool(w["look_r"]), true, true)
 		if br_ok and lk_ok:
-			_record(id, true, "%s：提前有效减速并完成左右观察" % title, 0, false, "减速+左右观察", "已达标")
+			_record(id, true, "%s：%.0f m 区间内减速达标" % [title, approach_m] + ("（免观察）" if relaxed_look else "并左右观察"), 0, false, "区间减速", "已达标")
 		elif not br_ok:
-			_record(id, false, "%s：通过前未有效踩刹车减速（避免临时轻点）" % title, 100, true, "前 %.0f m 有效减速" % approach_m, "未有效减速")
+			var dp := int(round(float(w.get("max_drop_frac", 0.0)) * 100.0))
+			_record(id, false, "%s：前 %.0f m 区间内仅降速 %d%%（需约 ≥35%%）" % [title, approach_m, dp], 100, true, "前 %.0f m 减速 ≥35%%" % approach_m, "降速 %d%%" % dp)
 		else:
 			_record(id, false, "%s：通过前未完成左右观察（%s/%s）" % [title, _k("look_left"), _k("look_right")], 20, false, "左右观察", "缺少观察")
 
@@ -791,7 +818,7 @@ func _trigger_voice_callouts(x: float, z: float, d: float, outbound: bool, s_pos
 	if coach_on and _rule_enabled("R06_SCHOOL_30") and x >= 84.0 and x <= 103.0 and z >= 200.0 and z <= 220.5:
 		_emit_voice("school_zone", "school_zone", "进入学校区域，限速 30 km/h。", 2, 30.0, false)
 	if coach_on and _rule_enabled("R07_CAMPUS_WALK") and x >= 84.0 and x <= 103.0 and z >= 106.0 and z <= 130.0:
-		_emit_voice("crosswalk", "crosswalk", "前方人行横道，前 20 m 轻踩刹车并左右观察。", 2, 30.0, false)
+		_emit_voice("crosswalk", "crosswalk", "前方人行横道，前 25 m 区间内明显减速并左右观察。", 2, 30.0, false)
 	if _rule_enabled("R08_GATE_RIGHT") and x >= 84.0 and x <= 103.0 and z >= 68.0 and z <= 86.0:
 		_emit_voice("gate_right", "gate_right", "前方路口请右转。", 1, 30.0, false)
 	if _rule_enabled("R09_MAIN_MERGE") and x >= 99.0 and x <= 122.0 and z >= 44.0 and z <= 56.0:
@@ -799,7 +826,7 @@ func _trigger_voice_callouts(x: float, z: float, d: float, outbound: bool, s_pos
 	if _rule_enabled("R10_LANE_CHANGE") and outbound and d > 0.0 and x >= 158.0 and x <= 190.0:
 		_emit_voice("lane_change", "lane_change", "条件允许时，请开启转向灯超过 3 秒变更车道。", 2, 40.0, false)
 	if coach_on and _rule_enabled("R11_BUS_STOP") and outbound and d > 0.0 and x >= 370.0 and x <= 405.0:
-		_emit_voice("bus_stop", "bus_stop", "前方公交车站，标牌前 30 m 减速并左右观察。", 2, 30.0, false)
+		_emit_voice("bus_stop", "bus_stop", "前方公交车站，标牌前 35 m 区间内明显减速并左右观察。", 2, 30.0, false)
 	if coach_on and _rule_enabled("R12_SIGNAL_CROSS") and outbound and d > 0.0 and x >= 1065.0 and x <= 1105.0:
 		_emit_voice("signal_cross", "signal_cross", "前方信号灯路口，红灯停车，通过前减速观察。", 2, 30.0, false)
 	if coach_on and _rule_enabled("R13_SECOND_CROSS") and outbound and d > 0.0 and x >= 1265.0 and x <= 1300.0:
@@ -891,39 +918,66 @@ func next_guidance(s_pos: float, pos: Vector3, yaw: float, d: float, speed_signe
 	var brk := _k("brake")
 	var haz := _k("hazard")
 
-	# Helper returns structured coaching card dictionary
+	var look_tag := "" if relaxed_look else (" · [%s/%s] 观察" % [look_l, look_r])
+	var rl := relaxed_look
+	# Helper builds zone telemetry dict for HUD progress bar
+	var _z := func(id: String, in_zone: bool, span_m: float, need_l: bool, need_r: bool) -> Dictionary:
+		var wz: Dictionary = win.get(id, {})
+		var dp := int(round(float(wz.get("max_drop_frac", 0.0)) * 100.0)) if not wz.is_empty() else 0
+		var bok := (not wz.is_empty()) and _check_brake_pass(id, wz)
+		var ll := bool(wz.get("look_l", false)) or (sim_t - last_look_l <= 5.0 if id in ["R04_START_EXIT", "R05_CAMPUS_RIGHT", "R08_GATE_RIGHT", "R09_MAIN_MERGE"] else false)
+		var lr := bool(wz.get("look_r", false)) or (sim_t - last_look_r <= 5.0 if id in ["R05_CAMPUS_RIGHT", "R08_GATE_RIGHT", "R15_UTURN"] else false)
+		return {
+			"zone_active": in_zone, "zone_len_m": span_m, "zone_drop_pct": dp,
+			"zone_req_pct": int(round(float(_rule_val(id, "min_drop_frac", 0.35)) * 100.0)),
+			"zone_brake_ok": bok, "zone_look_l": ll, "zone_look_r": lr,
+			"zone_need_l": need_l and not rl, "zone_need_r": need_r and not rl, "relaxed_look": rl,
+		}
+
 	if _rule_enabled("R04_START_EXIT") and states.get("R04_START_EXIT") == "pending" and s_pos < 28.0 and z > 240.0:
-		return {"id":"R04_START_EXIT","title":"出位左转起步","dist_m":maxf(0.0,10.8-s_pos),"action":"先开左灯 >3s，左后观察后起步","key_hint":"[%s] 左灯 · [%s] 左观察" % [need_l, look_l],"blink_req":-1,"speed_lim":30,"show_look":true,"show_pull":false,"is_no_voice":false}
+		return {"id":"R04_START_EXIT","title":"出位左转起步","dist_m":maxf(0.0,10.8-s_pos),"action":"先开左灯 >3s" + ("，平稳起步" if rl else "，左后观察后起步"),"key_hint":"[%s] 左灯%s" % [need_l, "" if rl else (" · [%s] 左观察" % look_l)],"blink_req":-1,"speed_lim":30,"show_look":not rl,"show_pull":false,"is_no_voice":false,"relaxed_look":rl}
 	if _rule_enabled("R05_CAMPUS_RIGHT") and states.get("R05_CAMPUS_RIGHT") == "pending" and z > 224.0 and x > 92.0 and x <= 145.0:
-		return {"id":"R05_CAMPUS_RIGHT","title":"校内路口右转","dist_m":maxf(0.0,x-99.0),"action":"右灯 >3s，入弯前轻踩刹车并左右观察","key_hint":"[%s] 右灯 · [%s] 刹车 · [%s/%s] 观察" % [need_r, brk, look_l, look_r],"blink_req":1,"speed_lim":30,"show_look":true,"show_pull":false,"is_no_voice":true}
-	if _rule_enabled("R06_SCHOOL_30") and x >= 84.0 and x <= 103.0 and z >= 112.0 and z <= 228.0:
+		var r5 := {"id":"R05_CAMPUS_RIGHT","title":"校内路口右转","dist_m":maxf(0.0,x-99.0),"action":"右灯 >3s，区间内明显减速 ≥35%" + ("" if rl else "并左右观察"),"key_hint":"[%s] 右灯 · [%s] 刹车%s" % [need_r, brk, look_tag],"blink_req":1,"speed_lim":30,"show_look":not rl,"show_pull":false,"is_no_voice":true}
+		r5.merge(_z.call("R05_CAMPUS_RIGHT", x <= 128.0, 22.0, true, true))
+		return r5
+	if _rule_enabled("R06_SCHOOL_30") and x >= 84.0 and x <= 103.0 and z >= 117.0 and z <= 228.0:
 		return {"id":"R06_SCHOOL_30","title":"学校区域限速 30","dist_m":maxf(0.0,z-91.5),"action":"保持车速 ≤30 km/h（当前 %.0f）" % kph,"key_hint":"控制油门 · 无语音口令","blink_req":0,"speed_lim":30,"show_look":false,"show_pull":false,"is_no_voice":true}
-	if _rule_enabled("R07_CAMPUS_WALK") and states.get("R07_CAMPUS_WALK") == "pending" and x >= 84.0 and x <= 103.0 and z >= 88.0 and z <= 135.0:
-		return {"id":"R07_CAMPUS_WALK","title":"校内人行横道","dist_m":maxf(0.0,z-91.5),"action":"前 20 m 内轻踩刹车减速并左右观察","key_hint":"[%s] 轻刹 · [%s/%s] 观察" % [brk, look_l, look_r],"blink_req":0,"speed_lim":30,"show_look":true,"show_pull":false,"is_no_voice":true}
+	if _rule_enabled("R07_CAMPUS_WALK") and states.get("R07_CAMPUS_WALK") == "pending" and x >= 84.0 and x <= 103.0 and z >= 88.0 and z <= 160.0:
+		var r7 := {"id":"R07_CAMPUS_WALK","title":"校内人行横道（前 25 m 区间）","dist_m":maxf(0.0,z-91.5),"action":"在橙色区间内明显减速 ≥35%" + ("" if rl else "并左右观察"),"key_hint":"[%s] 明显刹车%s" % [brk, look_tag],"blink_req":0,"speed_lim":30,"show_look":not rl,"show_pull":false,"is_no_voice":true}
+		r7.merge(_z.call("R07_CAMPUS_WALK", z <= 116.5 and z >= 91.5, 25.0, true, true))
+		return r7
 	if _rule_enabled("R08_GATE_RIGHT") and states.get("R08_GATE_RIGHT") == "pending" and x >= 84.0 and x <= 116.0 and z >= 46.0 and z <= 92.0:
-		return {"id":"R08_GATE_RIGHT","title":"校门出口右转","dist_m":maxf(0.0,z-56.0),"action":"右灯 >3s，减速并左右观察后右转","key_hint":"[%s] 右灯 · [%s] 轻刹 · [%s/%s] 观察" % [need_r, brk, look_l, look_r],"blink_req":1,"speed_lim":30,"show_look":true,"show_pull":false,"is_no_voice":false}
+		var r8 := {"id":"R08_GATE_RIGHT","title":"校门出口右转","dist_m":maxf(0.0,z-56.0),"action":"右灯 >3s，减速 ≥35%" + ("" if rl else "并左右观察") + "后右转","key_hint":"[%s] 右灯 · [%s] 刹车%s" % [need_r, brk, look_tag],"blink_req":1,"speed_lim":30,"show_look":not rl,"show_pull":false,"is_no_voice":false}
+		r8.merge(_z.call("R08_GATE_RIGHT", z <= 82.0, 22.0, true, true))
+		return r8
 	if _rule_enabled("R09_MAIN_MERGE") and states.get("R09_MAIN_MERGE") == "pending" and x >= 95.0 and x <= 185.0 and z >= 34.0 and z <= 58.0:
-		return {"id":"R09_MAIN_MERGE","title":"汇入主路右车道","dist_m":maxf(0.0,d-12.6),"action":"左灯 >3s，左后观察后驶入最右道","key_hint":"[%s] 左灯 · [%s] 左观察" % [need_l, look_l],"blink_req":-1,"speed_lim":60,"show_look":true,"show_pull":false,"is_no_voice":false}
+		return {"id":"R09_MAIN_MERGE","title":"汇入主路右车道","dist_m":maxf(0.0,d-12.6),"action":"左灯 >3s" + ("" if rl else "，左后观察后") + "驶入最右道","key_hint":"[%s] 左灯%s" % [need_l, "" if rl else (" · [%s] 左观察" % look_l)],"blink_req":-1,"speed_lim":60,"show_look":not rl,"show_pull":false,"is_no_voice":false,"relaxed_look":rl}
 	if _rule_enabled("R11_BUS_STOP") and states.get("R11_BUS_STOP") == "pending" and outbound and d > 0.0 and x < 432.0:
-		return {"id":"R11_BUS_STOP","title":"公交车站（前 30 m 减速）","dist_m":maxf(0.0,429.27-x),"action":"标牌前 30 m 轻踩刹车并左右观察","key_hint":"[%s] 轻刹 · [%s/%s] 观察 · 可先[%s]变道" % [brk, look_l, look_r, need_l],"blink_req":0,"speed_lim":60,"show_look":true,"show_pull":false,"is_no_voice":true}
+		var r11 := {"id":"R11_BUS_STOP","title":"公交车站（前 35 m 区间）","dist_m":maxf(0.0,429.27-x),"action":"在橙色区间内明显减速 ≥35%" + ("" if rl else "并左右观察"),"key_hint":"[%s] 明显刹车%s" % [brk, look_tag],"blink_req":0,"speed_lim":60,"show_look":not rl,"show_pull":false,"is_no_voice":true}
+		r11.merge(_z.call("R11_BUS_STOP", x >= 394.27 and x <= 429.27, 35.0, true, true))
+		return r11
 	if _rule_enabled("R12_SIGNAL_CROSS") and states.get("R12_SIGNAL_CROSS") == "pending" and outbound and d > 0.0 and x < 1134.0:
-		var sig_note := "当前红灯 · 停止线前停车" if _cur_phase == 0 else ("当前黄灯 · 注意减速" if _cur_phase == 1 else "当前绿灯 · 减速观察通过")
-		return {"id":"R12_SIGNAL_CROSS","title":"信号灯路口直行","dist_m":maxf(0.0,1131.0-x),"action":sig_note,"key_hint":"[%s] 轻刹 · [%s/%s] 观察" % [brk, look_l, look_r],"blink_req":0,"speed_lim":60,"show_look":true,"show_pull":false,"is_no_voice":true}
+		var sig_note := "当前红灯 · 停止线前停车" if _cur_phase == 0 else ("当前黄灯 · 注意减速" if _cur_phase == 1 else "绿灯 · 区间内明显减速 ≥35%" + ("" if rl else "并观察"))
+		var r12 := {"id":"R12_SIGNAL_CROSS","title":"信号灯路口（前 35 m 区间）","dist_m":maxf(0.0,1131.0-x),"action":sig_note,"key_hint":"[%s] 明显刹车%s" % [brk, look_tag],"blink_req":0,"speed_lim":60,"show_look":not rl,"show_pull":false,"is_no_voice":true}
+		r12.merge(_z.call("R12_SIGNAL_CROSS", x >= 1096.0 and x <= 1131.0, 35.0, true, true))
+		return r12
 	if _rule_enabled("R13_SECOND_CROSS") and states.get("R13_SECOND_CROSS") == "pending" and outbound and d > 0.0 and x < 1329.0:
-		return {"id":"R13_SECOND_CROSS","title":"第二处过街路口","dist_m":maxf(0.0,1326.0-x),"action":"通过前 30 m 轻踩刹车并左右观察","key_hint":"[%s] 轻刹 · [%s/%s] 观察" % [brk, look_l, look_r],"blink_req":0,"speed_lim":60,"show_look":true,"show_pull":false,"is_no_voice":true}
+		var r13 := {"id":"R13_SECOND_CROSS","title":"过街路口（前 35 m 区间）","dist_m":maxf(0.0,1326.0-x),"action":"在橙色区间内明显减速 ≥35%" + ("" if rl else "并左右观察"),"key_hint":"[%s] 明显刹车%s" % [brk, look_tag],"blink_req":0,"speed_lim":60,"show_look":not rl,"show_pull":false,"is_no_voice":true}
+		r13.merge(_z.call("R13_SECOND_CROSS", x >= 1291.0 and x <= 1326.0, 35.0, true, true))
+		return r13
 	if _rule_enabled("R14_STRAIGHT_100M") and states.get("R14_STRAIGHT_100M") == "pending" and outbound and d > 0.0 and x < 1878.0:
 		if x < 1775.0:
 			return {"id":"R14_STRAIGHT_100M","title":"准备直线行驶","dist_m":1775.0-x,"action":"对正车道稳住方向，禁止变道","key_hint":"微调 [%s/%s] 保持居中" % [_k("steer_left"), _k("steer_right")],"blink_req":0,"speed_lim":60,"show_look":false,"show_pull":false,"is_no_voice":false}
 		var err := absf(d - straight_start_d)
 		return {"id":"R14_STRAIGHT_100M","title":"直线行驶 100 m","dist_m":maxf(0.0,1875.0-x),"action":"偏移 %.0f / 30 cm（保持稳定）" % (err*100.0),"key_hint":"禁变道 · 勿大幅转方向","blink_req":0,"speed_lim":60,"show_look":false,"show_pull":false,"straight_err":err,"is_no_voice":false}
 	if _rule_enabled("R15_UTURN") and states.get("R15_UTURN") == "pending":
-		var lane_txt := "先进入最左第 1 道" if lane_of(d) != 1 and d > 0.0 else "左灯 >3s + 右观察，掉头入返程中道"
-		return {"id":"R15_UTURN","title":"芦求路口掉头","dist_m":maxf(0.0,2180.0-x) if d>0.0 else 0.0,"action":lane_txt,"key_hint":"[%s] 左灯 · [%s] 右观察" % [need_l, look_r],"blink_req":-1,"speed_lim":60,"show_look":true,"show_pull":false,"is_no_voice":false}
+		var lane_txt := "先进入最左第 1 道" if lane_of(d) != 1 and d > 0.0 else ("左灯 >3s，掉头入返程中道" if rl else "左灯 >3s + 右观察，掉头入返程中道")
+		return {"id":"R15_UTURN","title":"芦求路口掉头","dist_m":maxf(0.0,2180.0-x) if d>0.0 else 0.0,"action":lane_txt,"key_hint":"[%s] 左灯%s" % [need_l, "" if rl else (" · [%s] 右观察" % look_r)],"blink_req":-1,"speed_lim":60,"show_look":not rl,"show_pull":false,"is_no_voice":false,"relaxed_look":rl}
 	if _rule_enabled("R16_PULLOVER") and not pull_stopped:
 		if not pull_prompted:
 			return {"id":"R16_PULLOVER","title":"等待靠边停车口令","dist_m":maxf(0.0,x-2012.0),"action":"保持返程中道慢行，口令前勿打右灯","key_hint":"监听口令后按 [%s] 右灯" % need_r,"blink_req":0,"speed_lim":60,"show_look":false,"show_pull":true,"is_no_voice":false}
 		var edge_gap := (d - 0.852) - (-12.095)
-		return {"id":"R16_PULLOVER","title":"靠边停车（100 m 内）","dist_m":maxf(0.0,x-1912.0),"action":"右灯 >3s · 右观察 · 距边线 %.0f cm" % (edge_gap*100.0),"key_hint":"[%s] 右灯 · [%s] 右观察 · 目标 ≤30 cm" % [need_r, look_r],"blink_req":1,"speed_lim":60,"show_look":true,"show_pull":true,"pull_gap_m":edge_gap,"is_no_voice":false}
+		return {"id":"R16_PULLOVER","title":"靠边停车（100 m 内）","dist_m":maxf(0.0,x-1912.0),"action":"右灯 >3s" + ("" if rl else " · 右观察") + " · 距边线 %.0f cm" % (edge_gap*100.0),"key_hint":"[%s] 右灯%s · 目标 ≤30 cm" % [need_r, "" if rl else (" · [%s] 右观察" % look_r)],"blink_req":1,"speed_lim":60,"show_look":not rl,"show_pull":true,"pull_gap_m":edge_gap,"is_no_voice":false,"relaxed_look":rl}
 	if _rule_enabled("R17_AFTER_PARK") and pull_stopped and states.get("R17_AFTER_PARK") == "pending":
 		return {"id":"R17_AFTER_PARK","title":"开启双闪收尾","dist_m":0.0,"action":"已停稳，按 [%s] 开启危险报警灯" % haz,"key_hint":"[%s] 双闪" % haz,"blink_req":0,"speed_lim":60,"show_look":false,"show_pull":true,"is_no_voice":false}
 	return {"id":"","title":"按路线安全行驶","dist_m":-1.0,"action":"保持限速 ≤60 km/h，留意标志与标线","key_hint":"","blink_req":0,"speed_lim":60,"show_look":false,"show_pull":false,"is_no_voice":false}
@@ -946,6 +1000,7 @@ func summary() -> Dictionary:
 		"finished": finished,
 		"exam_mode": exam_mode,
 		"assisted_exam": assisted_exam,
+		"simplified_look": relaxed_look,
 		"segment_id": segment_id,
 		"segment_name": segment_name,
 		"segment_elapsed_s": snappedf(segment_elapsed_s, 0.1),

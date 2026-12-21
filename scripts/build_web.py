@@ -193,9 +193,11 @@ def main():
         if src.exists():
             shutil.copy2(src, OUT / fn)
 
+    build_id = hashlib.sha256((wasm_chunks[0]["sha256"] + "".join(c["sha256"] for c in pck_chunks)).encode("ascii")).hexdigest()[:10]
     manifest = {
         "name": "Laneform",
-        "version": "4.0.0",
+        "version": "4.0.1",
+        "build_id": build_id,
         "wasm": {
             "file": wasm_chunks[0]["file"],
             "raw_bytes": len(raw_wasm),
