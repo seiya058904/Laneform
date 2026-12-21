@@ -1,0 +1,202 @@
+{
+  "schema_version": 1,
+  "title": "金星西路 · 大兴总校 科目三规则与考点数据表",
+  "scoring_note": "本表采用模拟评分体系（满分 100 分，≥90 分合格）。具体扣分值、45 km/h 持续 5 秒及靠边停车 30 cm 容差均为模拟器设定/用户训练经验，非经核验的官方考试评分标准。",
+  "pass_score": 90,
+  "items": [
+    {
+      "id": "R01_SPEED_60",
+      "name": "全程限速 60 km/h",
+      "category": "speed",
+      "video_time": "201s, 431s, 435s",
+      "evidence": "视频字幕实证",
+      "zone": {"type": "global"},
+      "thresholds": {"max_kph": 60.0, "jitter_kph": 0.3},
+      "deduction": 100,
+      "hint": "全程车速不得超过 60 km/h"
+    },
+    {
+      "id": "R02_COLLISION",
+      "name": "碰撞安全",
+      "category": "collision",
+      "video_time": "通用安全",
+      "evidence": "模拟器安全规则",
+      "zone": {"type": "global"},
+      "thresholds": {"min_impulse": 280.0},
+      "deduction": 100,
+      "hint": "保持安全间距，避免碰撞车辆、护栏或设施"
+    },
+    {
+      "id": "R03_SPEED_45_5S",
+      "name": "45 km/h 持续 5 秒",
+      "category": "speed_hold",
+      "video_time": "视频未提及",
+      "evidence": "用户训练经验(模拟设定)",
+      "zone": {"type": "global"},
+      "thresholds": {"min_kph": 45.0, "min_duration_s": 5.0},
+      "deduction": 10,
+      "hint": "安全路段达到并连续保持 ≥45 km/h 不少于 5 秒（模拟训练项）"
+    },
+    {
+      "id": "R04_START_EXIT",
+      "name": "出位左转起步",
+      "category": "turn",
+      "video_time": "85s-98s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"s_min": 0.0, "s_max": 24.0, "direction": "campus"},
+      "thresholds": {"blink_dir": -1, "min_blink_gt_s": 3.0, "need_look_l": true, "need_look_r": false, "turn_yaw_deg": 12.0},
+      "deduction": 100,
+      "hint": "先开左灯超过 3 秒，左后观察后左转出位"
+    },
+    {
+      "id": "R05_CAMPUS_RIGHT",
+      "name": "校内路口右转",
+      "category": "turn",
+      "video_time": "100s-118s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_min": 88.0, "x_max": 126.0, "z_min": 228.0, "z_max": 252.0, "trigger_x": 104.5, "approach_m": 20.0},
+      "thresholds": {"blink_dir": 1, "min_blink_gt_s": 3.0, "need_brake": true, "min_drop_mps": 0.8, "min_decel_mps2": 0.65, "need_look_l": true, "need_look_r": true, "turn_yaw_deg": 15.0},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "右灯超过 3 秒，提前轻踩刹车减速，左右观察后右转"
+    },
+    {
+      "id": "R06_SCHOOL_30",
+      "name": "学校区域限速 30",
+      "category": "zone_speed",
+      "video_time": "122s",
+      "evidence": "视频语音实证+实景标志",
+      "zone": {"x_min": 84.0, "x_max": 103.0, "z_min": 91.0, "z_max": 219.2},
+      "thresholds": {"max_kph": 30.0, "jitter_kph": 0.5},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "学校区域（无语音口令）：车速控制在 30 km/h 以内"
+    },
+    {
+      "id": "R07_CAMPUS_WALK",
+      "name": "校内人行横道",
+      "category": "brake_observe",
+      "video_time": "135s-153s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_min": 84.0, "x_max": 103.0, "z_line": 91.5, "approach_m": 20.0, "stop_z_min": 85.5, "stop_z_max": 90.5},
+      "thresholds": {"need_brake": true, "min_drop_mps": 0.7, "min_decel_mps2": 0.6, "need_look_l": true, "need_look_r": true, "forbid_stop_s": 1.5},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "人行横道（无语音口令）：前 20 m 内轻踩刹车减速并左右观察"
+    },
+    {
+      "id": "R08_GATE_RIGHT",
+      "name": "校门出口右转",
+      "category": "turn",
+      "video_time": "153s-169s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_min": 84.0, "x_max": 115.0, "z_min": 46.0, "z_max": 82.0, "trigger_z": 66.0, "approach_m": 20.0},
+      "thresholds": {"blink_dir": 1, "min_blink_gt_s": 3.0, "need_brake": true, "min_drop_mps": 0.7, "min_decel_mps2": 0.6, "need_look_l": true, "need_look_r": true, "turn_yaw_deg": 15.0},
+      "deduction": 100,
+      "hint": "校门出口：右灯超过 3 秒，提前减速并左右观察后右转"
+    },
+    {
+      "id": "R09_MAIN_MERGE",
+      "name": "汇入主路",
+      "category": "merge",
+      "video_time": "168s-181s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_min": 105.0, "x_max": 175.0, "enter_d": 12.6},
+      "thresholds": {"blink_dir": -1, "min_blink_gt_s": 3.0, "need_look_l": true, "need_look_r": false},
+      "deduction": 100,
+      "hint": "汇入主路：左灯超过 3 秒，左后回头观察，进入最右车道"
+    },
+    {
+      "id": "R10_LANE_CHANGE",
+      "name": "变更车道",
+      "category": "lane_change",
+      "video_time": "185s, 340s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_min": 150.0, "x_max": 2178.0, "dividers": [5.06, 8.61]},
+      "thresholds": {"min_blink_gt_s": 3.0},
+      "deduction": 100,
+      "hint": "每次变道前开启对应转向灯，必须严格超过 3 秒后再跨线"
+    },
+    {
+      "id": "R11_BUS_STOP",
+      "name": "公交车站",
+      "category": "brake_observe",
+      "video_time": "206s-212s",
+      "evidence": "视频字幕实证+实景标志",
+      "zone": {"x_line": 429.27, "approach_m": 30.0, "outbound": true},
+      "thresholds": {"need_brake": true, "min_drop_mps": 1.0, "min_decel_mps2": 0.7, "need_look_l": true, "need_look_r": true},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "公交车站（无语音口令）：标牌前 30 m 内轻踩刹车减速并左右观察"
+    },
+    {
+      "id": "R12_SIGNAL_CROSS",
+      "name": "信号灯路口直行",
+      "category": "signal_crossing",
+      "video_time": "270s-281s",
+      "evidence": "视频字幕实证+路网几何",
+      "zone": {"x_line": 1131.0, "approach_m": 30.0, "outbound": true},
+      "thresholds": {"need_brake": true, "min_drop_mps": 1.0, "min_decel_mps2": 0.7, "need_look_l": true, "need_look_r": true},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "信号路口（无语音口令）：红灯停车，绿灯通过前轻踩刹车减速并左右观察"
+    },
+    {
+      "id": "R13_SECOND_CROSS",
+      "name": "第二处过街路口",
+      "category": "brake_observe",
+      "video_time": "290s-295s",
+      "evidence": "视频字幕实证+路网几何",
+      "zone": {"x_line": 1326.0, "approach_m": 30.0, "outbound": true},
+      "thresholds": {"need_brake": true, "min_drop_mps": 1.0, "min_decel_mps2": 0.7, "need_look_l": true, "need_look_r": true},
+      "deduction": 100,
+      "no_voice": true,
+      "hint": "过街路口（无语音口令）：通过前 30 m 内轻踩刹车减速并左右观察"
+    },
+    {
+      "id": "R14_STRAIGHT_100M",
+      "name": "直线行驶 100 m",
+      "category": "straight",
+      "video_time": "314s-334s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_start": 1775.0, "x_end": 1875.0, "outbound": true},
+      "thresholds": {"max_offset_m": 0.30, "forbid_lane_change": true},
+      "deduction": 100,
+      "hint": "前方直线行驶：100 m 内横向偏移不得大于 ±30 cm，禁止变道"
+    },
+    {
+      "id": "R15_UTURN",
+      "name": "芦求路口掉头",
+      "category": "uturn",
+      "video_time": "334s-366s, 431s",
+      "evidence": "视频字幕实证",
+      "zone": {"x_entry": 2180.0, "x_exit": 2180.0, "req_entry_lane": 1, "req_exit_lane": 2},
+      "thresholds": {"blink_dir": -1, "min_blink_gt_s": 3.0, "need_look_l": false, "need_look_r": true},
+      "deduction": 100,
+      "hint": "掉头前进入最左车道，左灯超过 3 秒，观察右侧交通后掉头驶入中间车道"
+    },
+    {
+      "id": "R16_PULLOVER",
+      "name": "靠边停车",
+      "category": "pullover",
+      "video_time": "372s-395s, 435s",
+      "evidence": "视频字幕实证+用户经验(30cm容差)",
+      "zone": {"x_prompt": 2012.0, "window_m": 100.0, "edge_line_d": -12.095, "car_half_w": 0.852},
+      "thresholds": {"blink_dir": 1, "min_blink_gt_s": 3.0, "need_look_r": true, "ideal_gap_m": 0.30, "max_gap_m": 0.50, "stop_speed_mps": 0.08},
+      "deduction": 100,
+      "minor_gap_deduction": 10,
+      "hint": "听到口令后再开右灯(>3s)，减速并右后观察，100 m 内靠边停稳（距边白线 ≤30 cm）"
+    },
+    {
+      "id": "R17_AFTER_PARK",
+      "name": "停车后双闪",
+      "category": "after_park",
+      "video_time": "397s-421s",
+      "evidence": "视频字幕实证(简化操作)",
+      "zone": {"after_pullover": true},
+      "thresholds": {"require_hazard": true},
+      "deduction": 10,
+      "hint": "靠边停稳后开启危险报警灯（双闪）完成考试"
+    }
+  ]
+}

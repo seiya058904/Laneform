@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1280" y2="420" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0C141A"/>
+      <stop offset="52%" stop-color="#111E27"/>
+      <stop offset="100%" stop-color="#0B1318"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="76%" cy="54%" r="48%">
+      <stop offset="0%" stop-color="#2DD4A0" stop-opacity="0.22"/>
+      <stop offset="60%" stop-color="#2DD4A0" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#2DD4A0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="stripe" x1="650" y1="410" x2="1080" y2="80" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4A0" stop-opacity="0.95"/>
+      <stop offset="70%" stop-color="#5BE7B9" stop-opacity="0.72"/>
+      <stop offset="100%" stop-color="#2DD4A0" stop-opacity="0.08"/>
+    </linearGradient>
+    <linearGradient id="rail" x1="0" y1="420" x2="0" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E8F0F4" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#E8F0F4" stop-opacity="0.04"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="420" rx="22" fill="url(#sky)"/>
+  <rect width="1280" height="420" rx="22" fill="url(#glow)"/>
+  <rect x="1" y="1" width="1278" height="418" rx="21" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+
+  <!-- Subtle architectural horizon grid -->
+  <g stroke="#FFFFFF" stroke-opacity="0.04" stroke-width="1">
+    <line x1="0" y1="150" x2="1280" y2="150"/>
+    <line x1="0" y1="220" x2="1280" y2="220"/>
+    <line x1="0" y1="300" x2="1280" y2="300"/>
+    <line x1="0" y1="380" x2="1280" y2="380"/>
+  </g>
+
+  <!-- Perspective 3D road abstraction on right half -->
+  <path d="M560 420 L925 150 L962 150 L1210 420" fill="#182731" fill-opacity="0.55"/>
+  <path d="M560 420 L925 150" stroke="url(#rail)" stroke-width="3.5"/>
+  <path d="M1210 420 L962 150" stroke="url(#rail)" stroke-width="3.5"/>
+  <path d="M722 420 L937 150" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="18 22"/>
+  <path d="M1046 420 L950 150" stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="18 22"/>
+  <!-- Signature flowing guidance arc -->
+  <path d="M880 420 C888 338, 912 252, 944 166" stroke="url(#stripe)" stroke-width="9" stroke-linecap="round"/>
+  <!-- Subtle waypoint markers -->
+  <circle cx="944" cy="166" r="7" fill="#2DD4A0"/>
+  <circle cx="944" cy="166" r="18" stroke="#2DD4A0" stroke-opacity="0.35" stroke-width="2"/>
+  <circle cx="905" cy="285" r="4" fill="#F5A623" fill-opacity="0.88"/>
+  <!-- Distance ticks -->
+  <g stroke="#2DD4A0" stroke-opacity="0.28" stroke-width="2">
+    <line x1="860" y1="380" x2="904" y2="380"/>
+    <line x1="882" y1="340" x2="922" y2="340"/>
+    <line x1="900" y1="300" x2="934" y2="300"/>
+    <line x1="916" y1="260" x2="942" y2="260"/>
+  </g>
+
+  <!-- Brand lockup (left) -->
+  <rect x="74" y="96" width="52" height="52" rx="14" fill="#13222C" stroke="#2DD4A0" stroke-opacity="0.55" stroke-width="1.5"/>
+  <path d="M87 137 L96 108" stroke="#E8EFF3" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+  <path d="M113 137 L104 108" stroke="#E8EFF3" stroke-opacity="0.35" stroke-width="3" stroke-linecap="round"/>
+  <path d="M93 136 C96 125, 102 118, 111 111" stroke="#2DD4A0" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="111" cy="111" r="2.8" fill="#2DD4A0"/>
+
+  <text x="142" y="128" fill="#2DD4A0" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="14" font-weight="700" letter-spacing="3.2">SUBJECT 3 DRIVING SIMULATOR</text>
+  <text x="74" y="218" fill="#F2F6F9" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="76" font-weight="700" letter-spacing="-1.5">Laneform</text>
+  <text x="76" y="264" fill="#B6C6D2" font-family="Segoe UI, Microsoft YaHei UI, sans-serif" font-size="22" font-weight="500">Real-route driving practice &amp; exam simulation.</text>
+  <text x="76" y="298" fill="#7D93A4" font-family="Microsoft YaHei UI, Segoe UI, sans-serif" font-size="16">金星西路 · 北京大兴总校  ·  2.6 km  ·  17 Exam Rules  ·  Windows / Web / Mobile</text>
+
+  <!-- Minimal bottom capability strip -->
+  <g transform="translate(76, 336)">
+    <rect x="0" y="0" width="128" height="30" rx="15" fill="#2DD4A0" fill-opacity="0.14" stroke="#2DD4A0" stroke-opacity="0.45" stroke-width="1"/>
+    <text x="64" y="20" text-anchor="middle" fill="#63E8BE" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">Godot 4.7 + Jolt</text>
+    <rect x="140" y="0" width="112" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1"/>
+    <text x="196" y="20" text-anchor="middle" fill="#D4DFE7" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">9 Segments</text>
+    <rect x="264" y="0" width="118" height="30" rx="15" fill="#FFFFFF" fill-opacity="0.06" stroke="#FFFFFF" stroke-opacity="0.16" stroke-width="1"/>
+    <text x="323" y="20" text-anchor="middle" fill="#D4DFE7" font-family="Segoe UI, sans-serif" font-size="12" font-weight="600">Touch &amp; Keys</text>
+  </g>
+</svg>

@@ -1,0 +1,210 @@
+extends Node3D
+## Local, typed JX02 arrays. Collision layers: 1 hard, 2 surfaces, 4 curbs, 8 player, 16 vehicles.
+const Catalog=preload("res://geo/catalog.gd")
+var palette:=Catalog.new()
+var extra:Dictionary
+var collisions:=0
+var tiles:=0
+var instances:=0
+var skip_visual:=false
+var skip_collision:=false
+var shape_library:Dictionary={}
+var fleet:Dictionary={}
+
+static func fetch(f:FileAccess,lods:Dictionary={})->ArrayMesh:
+	var arrays=[]
+	arrays.resize(Mesh.ARRAY_MAX)
+	for n in [Mesh.ARRAY_VERTEX,Mesh.ARRAY_NORMAL,Mesh.ARRAY_TEX_UV,Mesh.ARRAY_COLOR,Mesh.ARRAY_INDEX]:
+		arrays[n]=bytes_to_var(f.get_buffer(f.get_32()))
+	var m:=ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,arrays,[],lods)
+	return m
+
+func models(path:String):
+	var f=FileAccess.open(path,FileAccess.READ)
+	if f==null or f.get_buffer(4).get_string_from_ascii()!="JXL1":
+		push_error("Invalid library "+path)
+		return
+	for i in f.get_32():
+		var part=f.get_pascal_string()
+		var lods={}
+		for j in f.get_32():
+			var pixel_error=f.get_float()
+			lods[pixel_error]=f.get_buffer(f.get_32()).to_int32_array()
+		palette.shapes[part]=fetch(f,lods)
+	f.close()
+
+static func multi(m:Mesh,buf:PackedFloat32Array)->MultiMeshInstance3D:
+	var mm=MultiMesh.new()
+	mm.transform_format=MultiMesh.TRANSFORM_3D
+	mm.use_colors=true
+	mm.mesh=m
+	mm.instance_count=int(buf.size()/16.)
+	mm.buffer=buf
+	var node=MultiMeshInstance3D.new()
+	node.multimesh=mm
+	return node
+
+func mount(node:GeometryInstance3D,k:String,dist:int):
+	node.material_override=palette.library(k)
+	node.visibility_range_end=dist
+	node.visibility_range_end_margin=minf(dist*.15,45.)
+	if k in ["main","yard","paint","service","field","lawn","walk","tactile","underbody","exam_door","exam_roof","exam_plate","street_plate","tuft","root_shade","kerb","marker"]:
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif k=="steel" and dist<=120:
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	elif k=="plain" and dist<=135:
+		node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(node)
+	tiles+=1
+
+func solid(kind:String)->StaticBody3D:
+	var body=StaticBody3D.new()
+	body.set_meta("surface",kind)
+	body.collision_layer=2 if kind in ["pave","soil","walk","gravel"] else 4 if kind=="curb" else 16 if kind=="parked" else 1
+	body.collision_mask=0
+	var mat=PhysicsMaterial.new()
+	mat.friction=.53 if body.collision_layer==1 else .71
+	mat.bounce=.015
+	body.physics_material_override=mat
+	add_child(body)
+	return body
+
+func build(base:String="res://geo/map"):
+	var f=FileAccess.open(base+".bin",FileAccess.READ)
+	if f==null or f.get_buffer(4).get_string_from_ascii()!="JX02":
+		push_error("Invalid geometry "+base)
+		return
+	if not skip_visual:
+		models("res://geo/plants.bin")
+	var meshes=f.get_32()
+	var batches=f.get_32()
+	var bodies=f.get_32()
+	for i in meshes:
+		var k=f.get_pascal_string()
+		var kind=f.get_pascal_string()
+		var dist=f.get_32()
+		if skip_visual and (kind=="" or skip_collision):
+			for j in 5:
+				var size=f.get_32()
+				f.seek(f.get_position()+size)
+			continue
+		var resource=fetch(f)
+		if not skip_visual:
+			var node=MeshInstance3D.new()
+			node.mesh=resource
+			mount(node,k,dist)
+		if kind!="" and not skip_collision:
+			var shape=resource.create_trimesh_shape()
+			shape.backface_collision=true
+			var body=solid(kind)
+			var owner=body.create_shape_owner(body)
+			body.shape_owner_add_shape(owner,shape)
+			collisions+=1
+	var merged_batches:Dictionary={}
+	for i in batches:
+		var part=f.get_pascal_string()
+		var k=f.get_pascal_string()
+		var dist=f.get_32()
+		var buf=f.get_buffer(f.get_32())
+		if not skip_visual:
+			var raw=buf.to_float32_array()
+			var count=int(raw.size()/16.)
+			# Tiered spatial cells: merge tiny box/pole/ball primitives (360m) to cut draw calls,
+			# keep bushes/tufts at 120m, and tighten heavy trees/parked cars to 60m for sharp frustum,
+			# visibility-range, and shadow-cascade culling.
+			var cell_size=360. if (part in ["box","pole","ball"]) else (120. if (k in ["bush","tuft"] or part=="hedgewood") else 60.)
+			for j in count:
+				var off=j*16
+				var cx=int(floor(raw[off+3]/cell_size))
+				var cz=int(floor(raw[off+11]/cell_size))
+				var key="%s|%s|%d|%d|%d"%[part,k,dist,cx,cz]
+				if not merged_batches.has(key):
+					merged_batches[key]=[part,k,dist,PackedFloat32Array()]
+				var dst:PackedFloat32Array=merged_batches[key][3]
+				var pos_old=dst.size()
+				dst.resize(pos_old+16)
+				for c in 16:
+					dst[pos_old+c]=raw[off+c]
+	if not skip_visual:
+		_add_west_horizon_trees(merged_batches)
+		for item in merged_batches.values():
+			var part:String=item[0]
+			var k:String=item[1]
+			var dist:int=item[2]
+			var raw:PackedFloat32Array=item[3]
+			if k=="fleet_finish":
+				if not fleet.has(part):
+					fleet[part]=load("res://car/body.gd").sections(part)
+				for section in fleet[part]:
+					var node=multi(section[2],raw)
+					mount(node,section[1],dist if section[1]=="fleet_finish" else 148)
+					instances+=node.multimesh.instance_count
+			else:
+				var node=multi(palette.unit(part),raw)
+				var is_hedgewood=(part=="hedgewood")
+				mount(node,k,dist)
+				if is_hedgewood:
+					node.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				instances+=node.multimesh.instance_count
+	for i in bodies:
+		var kind=f.get_pascal_string()
+		var typ=f.get_pascal_string()
+		var pose=f.get_buffer(f.get_32()).to_float32_array()
+		if skip_collision:
+			continue
+		var body=solid(kind)
+		for j in range(0,pose.size(),12):
+			var basis=Basis(Vector3(pose[j],pose[j+4],pose[j+8]),Vector3(pose[j+1],pose[j+5],pose[j+9]),Vector3(pose[j+2],pose[j+6],pose[j+10]))
+			var origin=Vector3(pose[j+3],pose[j+7],pose[j+11])
+			var size=basis.get_scale().abs()
+			var is_post=typ=="cylinder"
+			var key=Vector4i(roundi(size.x*1000.),roundi(size.y*1000.),roundi(size.z*1000.),1 if is_post else 0)
+			var shape=shape_library.get(key)
+			if not shape:
+				if is_post:
+					shape=CylinderShape3D.new()
+					shape.radius=size.x*.5
+					shape.height=size.y
+				else:
+					shape=BoxShape3D.new()
+					shape.size=size
+				shape_library[key]=shape
+			var owner=body.create_shape_owner(body)
+			body.shape_owner_set_transform(owner,Transform3D(basis.orthonormalized(),origin))
+			body.shape_owner_add_shape(owner,shape)
+			collisions+=1
+	assert(f.get_position()==f.get_length())
+	f.close()
+	extra=JSON.parse_string(FileAccess.get_file_as_string(base+".json"))
+	print("District ",tiles," tiles, ",instances," instances, ",collisions," contact shapes, ",Time.get_ticks_msec()," ms")
+
+func _add_west_horizon_trees(merged_batches:Dictionary):
+	# Restrained distant backdrop along the empty lawn east/south-east of Luqiu Rd
+	# (clear of return carriageway z>-148 and Luqiu Rd x>2201) to close the U-turn horizon (t=363s).
+	var rng=RandomNumberGenerator.new()
+	rng.seed=36301
+	var spots=[]
+	for z in range(-224, -167, 13):
+		for x_off in [2188., 2168., 2146.]:
+			spots.append([x_off+rng.randf_range(-5.,5.), float(z)+rng.randf_range(-3.,3.), rng.randf_range(0.82,1.22)])
+	for i in spots.size():
+		var s=spots[i]
+		var fam="poplar0" if i%2==0 else "pine0"
+		var yaw=rng.randf_range(0.,TAU)
+		var sc=float(s[2])
+		var cs=cos(yaw)*sc
+		var sn=sin(yaw)*sc
+		var r=rng.randf_range(0.88,1.08)
+		var xform=[cs,0.,-sn,s[0], 0.,sc,0.,-0.02, sn,0.,cs,s[1]]
+		var c_canopy=[0.17*r,0.30*r,0.09*r,1.0] if fam=="poplar0" else [0.06*r,0.13*r,0.06*r,1.0]
+		var c_bark=[0.72*r,0.68*r,0.60*r,1.0]
+		for entry in [[fam+"_canopy","canopy",900,c_canopy],[fam+"_bark","bark",551,c_bark]]:
+			var key="%s|%s|%d|%d|%d"%[entry[0],entry[1],entry[2],int(floor(s[0]/60.)),int(floor(s[1]/60.))]
+			if not merged_batches.has(key):
+				merged_batches[key]=[entry[0],entry[1],entry[2],PackedFloat32Array()]
+			var dst:PackedFloat32Array=merged_batches[key][3]
+			var base_i=dst.size()
+			dst.resize(base_i+16)
+			for j in 12: dst[base_i+j]=xform[j]
+			for j in 4: dst[base_i+12+j]=entry[3][j]

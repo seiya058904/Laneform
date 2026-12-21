@@ -1,0 +1,32 @@
+config_version=5
+
+[application]
+config/name="Laneform"
+config/description="Real-route Subject 3 driving practice & exam simulator (Jinxing West Rd, Daxing)"
+run/main_scene="res://world.tscn"
+config/icon="res://brand/icon.png"
+
+[display]
+window/size/viewport_width=1600
+window/size/viewport_height=900
+window/stretch/mode="canvas_items"
+window/stretch/aspect="expand"
+window/handheld/orientation=4
+
+[physics]
+common/physics_ticks_per_second=120
+common/max_physics_steps_per_frame=20
+3d/physics_engine="Jolt Physics"
+3d/default_gravity=9.80665
+3d/default_linear_damp=0.0
+3d/default_angular_damp=0.0
+
+[rendering]
+renderer/rendering_method="forward_plus"
+renderer/rendering_method.web="gl_compatibility"
+anti_aliasing/quality/msaa_3d=1
+anti_aliasing/quality/msaa_3d.web=0
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/size.web=2048
+textures/default_filters/anisotropic_filtering_level=4
+occlusion_culling/use_occlusion_culling=false

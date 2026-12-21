@@ -1,0 +1,33 @@
+name: Repo Hygiene
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate JSON data and public content boundaries
+        run: |
+          python - <<'PY'
+          import json, pathlib, sys
+          root = pathlib.Path('.')
+          for rel in ['world/exam/rules.json', 'world/exam/segments.json', 'creation/cc0.json', 'web/manifest.webmanifest']:
+              json.loads((root / rel).read_text(encoding='utf-8'))
+              print('JSON OK:', rel)
+          forbidden = ['evidence', 'baseline', 'baseline_v2', 'baseline_v3', 'references/asr', 'references/geo0.jpg', 'references/geo1.jpg', 'route-sketch.webp']
+          bad = [f for f in forbidden if (root / f).exists()]
+          if bad:
+              print('FORBIDDEN PUBLIC PATHS:', bad)
+              sys.exit(1)
+          for p in ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/images/readme-cover.svg', 'world/project.godot', 'world/drive.gd', 'world/exam/judge.gd']:
+              assert (root / p).is_file(), f'Missing {p}'
+          print('ALL HYGIENE CHECKS PASSED')
+          PY

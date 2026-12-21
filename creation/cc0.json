@@ -1,0 +1,160 @@
+{
+  "sky": {
+    "source": "https://polyhaven.com/a/kloofendal_overcast_puresky",
+    "license": "CC0",
+    "maps": {
+      "sky_hdr.hdr": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_overcast_puresky_2k.hdr",
+        "md5": "26462123fc5ce757a331553d05e4db37",
+        "channel": "hdri"
+      }
+    }
+  },
+  "road": {
+    "source": "https://polyhaven.com/a/asphalt_02",
+    "license": "CC0",
+    "maps": {
+      "road_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_diff_2k.jpg",
+        "md5": "336af399fd98a39ab986d8b3bf73b4ff",
+        "channel": "Diffuse"
+      },
+      "road_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_nor_gl_2k.jpg",
+        "md5": "77ebd1cc0b020ccaa1c6b58f103d1f75",
+        "channel": "nor_gl"
+      },
+      "road_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/asphalt_02/asphalt_02_arm_2k.jpg",
+        "md5": "152c0fb79ad6f33040b79779fea98664",
+        "channel": "arm"
+      }
+    }
+  },
+  "tar": {
+    "source": "https://polyhaven.com/a/clean_asphalt",
+    "license": "CC0",
+    "maps": {
+      "tar_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_diff_2k.jpg",
+        "md5": "d3afa117daf0846a743bbf5b4eb2464d",
+        "channel": "Diffuse"
+      },
+      "tar_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_nor_gl_2k.jpg",
+        "md5": "f9d4e1b14ac5b231748b600dcd59f20e",
+        "channel": "nor_gl"
+      },
+      "tar_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/clean_asphalt/clean_asphalt_arm_2k.jpg",
+        "md5": "683b881a2b614cd57fd518102f6ce99a",
+        "channel": "arm"
+      }
+    }
+  },
+  "cast": {
+    "source": "https://polyhaven.com/a/concrete_wall_003",
+    "license": "CC0",
+    "maps": {
+      "cast_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_003/concrete_wall_003_diff_2k.jpg",
+        "md5": "e7d678d14c74d55105077093b545d31e",
+        "channel": "Diffuse"
+      },
+      "cast_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_003/concrete_wall_003_nor_gl_2k.jpg",
+        "md5": "447ffa2eafd213070ec62323abac654d",
+        "channel": "nor_gl"
+      },
+      "cast_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/concrete_wall_003/concrete_wall_003_arm_2k.jpg",
+        "md5": "cf08d392b1be40811ccabf37e432d492",
+        "channel": "arm"
+      }
+    }
+  },
+  "path": {
+    "source": "https://polyhaven.com/a/rectangular_paving",
+    "license": "CC0",
+    "maps": {
+      "path_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rectangular_paving/rectangular_paving_diff_1k.jpg",
+        "md5": "bed8a330f7a03e21be9c719a25bb6a89",
+        "channel": "Diffuse"
+      },
+      "path_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rectangular_paving/rectangular_paving_nor_gl_1k.jpg",
+        "md5": "105333249daad1434def654e43830320",
+        "channel": "nor_gl"
+      },
+      "path_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rectangular_paving/rectangular_paving_arm_1k.jpg",
+        "md5": "62f856fbf5a162bcd0b094bf6bb0c9b7",
+        "channel": "arm"
+      }
+    }
+  },
+  "grass": {
+    "source": "https://polyhaven.com/a/grass_ground",
+    "license": "CC0",
+    "maps": {
+      "grass_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_diff_2k.jpg",
+        "md5": "fd97f2402677e6686b2d9159fc3a4256",
+        "channel": "Diffuse"
+      },
+      "grass_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_nor_gl_2k.jpg",
+        "md5": "c8b2dd95f09868c4aacb91f62c673344",
+        "channel": "nor_gl"
+      },
+      "grass_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/grass_ground/grass_ground_arm_2k.jpg",
+        "md5": "75b34cc0f86f6b7ccd7f41898963ad15",
+        "channel": "arm"
+      }
+    }
+  },
+  "bark": {
+    "source": "https://polyhaven.com/a/chinese_hackberry_bark",
+    "license": "CC0",
+    "maps": {
+      "bark_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chinese_hackberry_bark/chinese_hackberry_bark_diff_1k.jpg",
+        "md5": "3751924f9dae48280cfa3dc93daac5d5",
+        "channel": "Diffuse"
+      },
+      "bark_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chinese_hackberry_bark/chinese_hackberry_bark_nor_gl_1k.jpg",
+        "md5": "3e861642534bf6bac2f37fb7ae98c6ce",
+        "channel": "nor_gl"
+      },
+      "bark_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/chinese_hackberry_bark/chinese_hackberry_bark_arm_1k.jpg",
+        "md5": "881d6c69af4771c4ccf93b92d2257fe4",
+        "channel": "arm"
+      }
+    }
+  },
+  "curb": {
+    "source": "https://polyhaven.com/a/rough_concrete",
+    "license": "CC0",
+    "maps": {
+      "curb_color.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_concrete/rough_concrete_diff_1k.jpg",
+        "md5": "82909f2db1e0453500703ae54e806f5c",
+        "channel": "Diffuse"
+      },
+      "curb_normal.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_concrete/rough_concrete_nor_gl_1k.jpg",
+        "md5": "61f785d44cdbf0b9f3bc68e471177358",
+        "channel": "nor_gl"
+      },
+      "curb_pbr.jpg": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rough_concrete/rough_concrete_arm_1k.jpg",
+        "md5": "298b19b5c072a077f4a951cd59874962",
+        "channel": "arm"
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+# Historical local baselines (kept locally on disk, not pushed)
+baseline/
+baseline_v2/
+baseline_v3/
+
+# Build outputs & packaged artifacts
+build/
+dist-web/
+artifacts/
+
+# Godot import cache & editor state
+world/.godot/
+world/*.tmp
+
+# Private / non-redistributable local reference资料 (raw video frames, Esri imagery, ASR cache)
+evidence/
+report/
+references/asr/
+references/voice.txt
+references/README.txt
+references/listen.py
+references/imagery.py
+references/*.jpg
+references/*.jpeg
+references/*.png
+references/*.webp
+references/*.mp4
+MASTER-PROMPT.md
+route-sketch.webp
+*.mp4
+*.mov
+*.mkv
+
+# Python / OS / temp
+__pycache__/
+*.pyc
+*.pyo
+*.log
+*.tmp
+.DS_Store
+Thumbs.db

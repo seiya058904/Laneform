@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0b1319" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>Laneform — 金星西路科目三驾驶模拟</title>
+  <meta name="description" content="Real-route Subject 3 driving practice and exam simulator in your browser. 2.6 km Jinxing West Rd (Beijing Daxing), 9 training segments, 17 exam rules, keyboard and mobile touch support." />
+  <meta property="og:title" content="Laneform — Real-Route Subject 3 Driving Simulator" />
+  <meta property="og:description" content="金星西路 · 大兴总校 2.6 km 实景科目三练习与模拟考试。支持桌面键鼠与手机横屏触控，无需安装即开即玩。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="./og-preview.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  <link rel="apple-touch-icon" href="./icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <style>
+    :root {
+      --bg: #0b1319;
+      --panel: #111c25;
+      --ink: #f2f6f9;
+      --muted: #8ea3b3;
+      --accent: #2dd4a0;
+      --border: rgba(255, 255, 255, 0.12);
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%;
+      overflow: hidden; background: var(--bg); color: var(--ink);
+      font-family: "Microsoft YaHei UI", "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif;
+      touch-action: none; -webkit-user-select: none; user-select: none;
+    }
+    #canvas {
+      display: block; width: 100vw; height: 100vh; height: 100dvh; outline: none;
+      touch-action: none;
+    }
+    #loader {
+      position: fixed; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      padding: max(24px, env(safe-area-inset-top)) max(24px, env(safe-area-inset-right))
+               max(24px, env(safe-area-inset-bottom)) max(24px, env(safe-area-inset-left));
+      background:
+        radial-gradient(64% 60% at 50% 35%, rgba(45, 212, 160, 0.14), transparent 72%),
+        linear-gradient(180deg, #0f1a23 0%, #091015 100%);
+      transition: opacity 0.36s ease;
+    }
+    #loader.fade { opacity: 0; pointer-events: none; }
+    .card {
+      width: min(460px, 92vw);
+      background: rgba(17, 28, 37, 0.86);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 28px 26px 24px;
+      backdrop-filter: blur(12px);
+      text-align: center;
+    }
+    .brand { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 10px; }
+    .brand img { width: 42px; height: 42px; border-radius: 11px; }
+    .brand h1 { margin: 0; font-size: 30px; letter-spacing: -0.5px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; line-height: 1.5; }
+    .track {
+      width: 100%; height: 8px; border-radius: 99px;
+      background: rgba(255, 255, 255, 0.10); overflow: hidden; margin-bottom: 10px;
+    }
+    #fill {
+      width: 0%; height: 100%; border-radius: 99px;
+      background: linear-gradient(90deg, #21b88a, #69ebc2);
+      transition: width 0.12s linear;
+    }
+    #status { font-size: 13px; color: var(--ink); font-weight: 600; min-height: 20px; }
+    #detail { font-size: 12px; color: var(--muted); margin-top: 4px; min-height: 18px; }
+    #tip {
+      margin-top: 16px; padding-top: 14px; border-top: 1px solid rgba(255,255,255,0.08);
+      font-size: 12px; color: var(--muted); line-height: 1.6;
+    }
+    #errbox {
+      display: none; margin-top: 14px; padding: 12px; border-radius: 10px;
+      background: rgba(239, 83, 80, 0.15); border: 1px solid rgba(239, 83, 80, 0.5);
+      color: #ffb8b7; font-size: 12px; line-height: 1.55; text-align: left;
+    }
+    #btn-retry {
+      display: none; margin-top: 12px; padding: 9px 18px; border: 0; border-radius: 8px;
+      background: var(--accent); color: #082018; font-weight: 700; font-size: 13px; cursor: pointer;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="canvas"></canvas>
+
+  <div id="loader">
+    <div class="card">
+      <div class="brand">
+        <img src="./icon-192.png" alt="Laneform" />
+        <h1>Laneform</h1>
+      </div>
+      <div class="sub">金星西路 · 北京大兴总校科目三实景模拟<br/>WebGL 2.0 + Jolt Physics · 无需安装即开即玩</div>
+      <div class="track"><div id="fill"></div></div>
+      <div id="status">正在准备引擎环境…</div>
+      <div id="detail"></div>
+      <div id="errbox"></div>
+      <button id="btn-retry" onclick="location.reload()">重新加载</button>
+      <div id="tip">桌面：WASD / 方向键驾驶 · Q/E 转向灯 · Z/C 观察 · Esc 暂停<br/>手机：请横屏握持，支持双拇指多点触控</div>
+    </div>
+  </div>
+
+  <script src="./laneform.js"></script>
+  <script>
+  (function () {
+    const fill = document.getElementById('fill');
+    const statusEl = document.getElementById('status');
+    const detailEl = document.getElementById('detail');
+    const errbox = document.getElementById('errbox');
+    const retryBtn = document.getElementById('btn-retry');
+    const loader = document.getElementById('loader');
+
+    function fail(msg) {
+      statusEl.textContent = '启动失败';
+      errbox.style.display = 'block';
+      errbox.textContent = msg;
+      retryBtn.style.display = 'inline-block';
+      console.error('[Laneform]', msg);
+    }
+
+    function fmtMB(b) { return (b / 1048576).toFixed(1) + ' MB'; }
+
+    // Check WebGL 2.0 + DecompressionStream capability
+    const testCanvas = document.createElement('canvas');
+    const gl = testCanvas.getContext('webgl2');
+    if (!gl) {
+      fail('当前浏览器不支持 WebGL 2.0，请使用最新版 Chrome、Edge、Safari 或 Firefox。');
+      return;
+    }
+    if (typeof DecompressionStream === 'undefined') {
+      fail('当前浏览器版本过旧（缺少 DecompressionStream 支持），请升级浏览器或下载 Windows 版。');
+      return;
+    }
+
+    async function gunzip(buf) {
+      const ds = new DecompressionStream('gzip');
+      const stream = new Blob([buf]).stream().pipeThrough(ds);
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+
+    async function fetchWithProgress(url, onBytes) {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error('资源加载失败：' + url + ' (HTTP ' + res.status + ')');
+      const reader = res.body.getReader();
+      const chunks = [];
+      let received = 0;
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        received += value.length;
+        onBytes(value.length);
+      }
+      const out = new Uint8Array(received);
+      let pos = 0;
+      for (const c of chunks) { out.set(c, pos); pos += c.length; }
+      return out;
+    }
+
+    function concatArrays(arrs) {
+      let total = 0;
+      for (const a of arrs) total += a.length;
+      const out = new Uint8Array(total);
+      let pos = 0;
+      for (const a of arrs) { out.set(a, pos); pos += a.length; }
+      return out;
+    }
+
+    // Unlock Web Audio cleanly on first interaction
+    function unlockAudio() {
+      try {
+        if (window.AudioContext || window.webkitAudioContext) {
+          const ac = new (window.AudioContext || window.webkitAudioContext)();
+          if (ac.state === 'suspended') ac.resume().catch(() => {});
+        }
+      } catch (_) {}
+      window.removeEventListener('pointerdown', unlockAudio);
+      window.removeEventListener('keydown', unlockAudio);
+    }
+    window.addEventListener('pointerdown', unlockAudio, { passive: true });
+    window.addEventListener('keydown', unlockAudio, { passive: true });
+
+    async function boot() {
+      const mres = await fetch('./web-manifest.json?t=' + Date.now());
+      if (!mres.ok) throw new Error('无法读取 web-manifest.json (HTTP ' + mres.status + ')');
+      const m = await mres.json();
+
+      const totalWire = m.wasm.gz_bytes + m.pck.chunks.reduce((s, c) => s + c.bytes, 0);
+      let gotWire = 0;
+      const bump = (delta) => {
+        gotWire += delta;
+        const pct = Math.min(88, Math.round((gotWire / Math.max(1, totalWire)) * 88));
+        fill.style.width = pct + '%';
+        detailEl.textContent = fmtMB(gotWire) + ' / ' + fmtMB(totalWire);
+      };
+
+      statusEl.textContent = '正在下载场景与引擎资源…';
+      // Parallel fetch of WASM + PCK chunks (respecting CDN limits & maximizing speed)
+      const wasmPromise = fetchWithProgress('./' + m.wasm.file, bump);
+      const pckPromises = m.pck.chunks.map((ch) => fetchWithProgress('./' + ch.file, bump));
+      const [wasmGz, ...pckParts] = await Promise.all([wasmPromise, ...pckPromises]);
+
+      statusEl.textContent = '正在解压 WebAssembly 引擎与场景…';
+      fill.style.width = '92%';
+      const [wasmBytes, pckBytes] = await Promise.all([
+        gunzip(wasmGz),
+        gunzip(concatArrays(pckParts)),
+      ]);
+
+      statusEl.textContent = '正在初始化驾驶世界…';
+      fill.style.width = '97%';
+
+      // Intercept Godot's internal fetch for local laneform.wasm / laneform.pck so it reuses
+      // our already-decompressed in-memory buffers with zero duplicate network requests!
+      const origFetch = window.fetch.bind(window);
+      const memBlobs = {
+        'laneform.wasm': { bytes: wasmBytes, type: 'application/wasm' },
+        'laneform.pck':  { bytes: pckBytes,  type: 'application/octet-stream' },
+      };
+      window.fetch = function (input, init) {
+        const urlStr = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+        for (const key of Object.keys(memBlobs)) {
+          if (urlStr.endsWith('/' + key) || urlStr === key || urlStr.endsWith('./' + key)) {
+            const entry = memBlobs[key];
+            return Promise.resolve(new Response(entry.bytes, {
+              status: 200,
+              headers: { 'Content-Type': entry.type, 'Content-Length': String(entry.bytes.byteLength) },
+            }));
+          }
+        }
+        return origFetch(input, init);
+      };
+
+      const engine = new Engine({
+        args: [],
+        canvasResizePolicy: 2,
+        executable: 'laneform',
+        experimentalVK: false,
+        focusCanvas: true,
+        fileSizes: { 'laneform.pck': pckBytes.byteLength, 'laneform.wasm': wasmBytes.byteLength },
+        mainPack: 'laneform.pck',
+      });
+
+      await engine.init('laneform');
+      await engine.preloadFile(pckBytes.buffer.slice(pckBytes.byteOffset, pckBytes.byteOffset + pckBytes.byteLength), 'laneform.pck');
+      await engine.start({ args: ['--main-pack', 'laneform.pck'] });
+      window.fetch = origFetch;
+
+      fill.style.width = '100%';
+      statusEl.textContent = '就绪';
+      setTimeout(() => {
+        loader.classList.add('fade');
+        setTimeout(() => loader.remove(), 420);
+      }, 220);
+    }
+
+    boot().catch((err) => fail(err && err.message ? err.message : String(err)));
+  })();
+  </script>
+</body>
+</html>

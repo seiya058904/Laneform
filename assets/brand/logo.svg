@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="256" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#13202A"/>
+      <stop offset="100%" stop-color="#0B1319"/>
+    </linearGradient>
+    <linearGradient id="lane" x1="64" y1="216" x2="196" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2DD4A0"/>
+      <stop offset="100%" stop-color="#69EBC2"/>
+    </linearGradient>
+  </defs>
+  <rect width="256" height="256" rx="56" fill="url(#bg)"/>
+  <rect x="4" y="4" width="248" height="248" rx="52" stroke="#FFFFFF" stroke-opacity="0.10" stroke-width="2"/>
+  <!-- Outer perspective road rails -->
+  <path d="M58 212 L106 54" stroke="#E8EFF3" stroke-opacity="0.30" stroke-width="11" stroke-linecap="round"/>
+  <path d="M198 212 L150 54" stroke="#E8EFF3" stroke-opacity="0.30" stroke-width="11" stroke-linecap="round"/>
+  <!-- Signature flowing jade lane line forming a stylized 'L' path -->
+  <path d="M96 206 C100 156, 126 118, 174 82" stroke="url(#lane)" stroke-width="16" stroke-linecap="round"/>
+  <!-- Forward chevron beacon -->
+  <circle cx="179" cy="77" r="10" fill="#2DD4A0"/>
+  <path d="M128 206 L128 178" stroke="#FFFFFF" stroke-opacity="0.58" stroke-width="7" stroke-linecap="round"/>
+  <path d="M128 152 L128 130" stroke="#FFFFFF" stroke-opacity="0.38" stroke-width="6" stroke-linecap="round"/>
+</svg>
