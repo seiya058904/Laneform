@@ -27,7 +27,9 @@ jobs:
           if bad:
               print('FORBIDDEN PUBLIC PATHS:', bad)
               sys.exit(1)
-          for p in ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/images/readme-cover.svg', 'world/project.godot', 'world/drive.gd', 'world/exam/judge.gd']:
+          for p in ['README.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md', 'docs/images/readme-cover.svg', 'world/project.godot', 'world/drive.gd', 'world/exam/judge.gd', 'scripts/check_font_coverage.py']:
               assert (root / p).is_file(), f'Missing {p}'
           print('ALL HYGIENE CHECKS PASSED')
           PY
+      - name: Verify embedded Web CJK font 100% glyph coverage
+        run: python scripts/check_font_coverage.py

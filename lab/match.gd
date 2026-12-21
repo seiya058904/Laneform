@@ -20,6 +20,10 @@ func run():
  root.add_child(sim)
  sim.set_process(false)
  sim.set_physics_process(false)
+ if args.size()>2:
+  var q=int(args[2])
+  sim.light.quality(q)
+  sim.mirrors.quality=q
  sim.auto=true
  sim.shots=false
  sim.rate=1.
