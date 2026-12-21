@@ -17,7 +17,7 @@ def grab(pair):
                 if i==2:raise
                 time.sleep(2)
     desc=get('https://api.polyhaven.com/files/'+asset).json()
-    maps={'hdr':'hdri'} if name=='sky' else {'color':'Diffuse','normal':'nor_gl','pbr':'arm'}
+    maps={'hdr':'hdri'} if name.startswith('sky') else {'color':'Diffuse','normal':'nor_gl','pbr':'arm'}
     refs={}
     for k,channel in maps.items():
         ext='hdr' if channel=='hdri' else 'jpg'
@@ -33,9 +33,18 @@ def grab(pair):
     print(name,'verified',flush=True)
     return name,dict(source='https://polyhaven.com/a/'+asset,license='CC0',maps=refs)
 if __name__=='__main__':
-    selected={'sky':('kloofendal_overcast_puresky','2k'),'road':('asphalt_02','2k'),'tar':('clean_asphalt','2k'),
-              'cast':('concrete_wall_003','2k'),'path':('rectangular_paving','1k'),'grass':('grass_ground','2k'),
-              'bark':('chinese_hackberry_bark','1k'),'curb':('rough_concrete','1k')}
+    selected={
+        'sky':('kloofendal_overcast_puresky','2k'),
+        'sky_sunny':('kloofendal_48d_partly_cloudy_puresky','2k'),
+        'sky_golden':('evening_road_01_puresky','2k'),
+        'road':('asphalt_02','2k'),
+        'tar':('clean_asphalt','2k'),
+        'cast':('concrete_wall_003','2k'),
+        'path':('rectangular_paving','1k'),
+        'grass':('grass_ground','2k'),
+        'bark':('chinese_hackberry_bark','1k'),
+        'curb':('rough_concrete','1k'),
+    }
     with ThreadPoolExecutor(max_workers=3) as pool:
         source=dict(pool.map(grab,selected.items()))
     Path('creation/cc0.json').write_text(json.dumps(source,indent=2))

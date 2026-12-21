@@ -49,6 +49,8 @@ func library(k:String)->Material:
 		mat.shader=load("res://shaders/fleet.gdshader" if k=="fleet_finish" else "res://shaders/shadow.gdshader")
 		if k=="underbody":
 			mat.set_shader_parameter("shade",load("res://maps/contact.png"))
+		elif OS.has_feature("web"):
+			mat.set_shader_parameter("web_albedo_gain", 0.78)
 	if k in ["exam_door","exam_roof","exam_plate","street_plate"]:
 		mat=load("res://car/body.gd").basic(k,false)
 	if mat == null:
@@ -75,8 +77,8 @@ func surface(spec:Array,ground:bool)->ShaderMaterial:
 	if ground:
 		m.set_shader_parameter("aggregate",load("res://maps/road_color.jpg"))
 		if OS.has_feature("web") and spec[1] in [4,5]:
-			m.set_shader_parameter("field_gain", 0.44 if spec[1]==5 else 0.72)
-			m.set_shader_parameter("field_desat", 0.34 if spec[1]==5 else 0.16)
+			m.set_shader_parameter("field_gain", 0.78 if spec[1]==5 else 0.86)
+			m.set_shader_parameter("field_desat", 0.14 if spec[1]==5 else 0.06)
 	return m
 
 func coating(k:String)->StandardMaterial3D:
@@ -87,6 +89,9 @@ func coating(k:String)->StandardMaterial3D:
 	if COATING.has(k):
 		m.roughness=COATING[k][0]
 		m.metallic=COATING[k][1]
+	if OS.has_feature("web") and k in ["enamel","painted","panel","plain"]:
+		# Prevent LDR highlight clipping & fluorescent yellow oversaturation on WebGL 2.0
+		m.albedo_color=Color(0.84, 0.84, 0.84) if k!="enamel" else Color(0.76, 0.76, 0.74)
 	if k.begins_with("sign"):
 		m.albedo_texture=load("res://maps/"+k+".png")
 		m.texture_filter=BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC

@@ -279,4 +279,104 @@ def precincts(s):
         writer=csv.writer(f)
         writer.writerow(('OSM way','edit date','name','x','z','height','type','confidence'))
         writer.writerows(db)
+    horizon_skyline(s)
     print('OSM buildings',len(db))
+
+
+def _skyline_block(s, cx, cz, w, d, h, col, roof_col='848786', yaw=0.0):
+    """Lightweight artistic suburban Beijing skyline massing (zero collision, distantwall facade)."""
+    hw, hd = w * 0.5, d * 0.5
+    c0, s0 = cos(yaw), sin(yaw)
+    pts = []
+    for dx, dz in [(-hw, -hd), (hw, -hd), (hw, hd), (-hw, hd)]:
+        pts.append((cx + dx * c0 - dz * s0, cz + dx * s0 + dz * c0))
+    p = Polygon(pts)
+    walls = shell(s, p, h, col, roof_col, base=-1.2, style='render', limit=1900, closed=False, cap=False)
+    floors = max(2, round(h / 3.35))
+    for wl in walls:
+        W = wl.length
+        if W > 5.0 and h > 4.0:
+            wl.surface(0.5 * W, h * 0.49, W - 0.12, h * 0.94, 0.08, 'distantwall', col,
+                       [(0, floors), (W / 3.4, floors), (W / 3.4, 0), (0, 0)], r=1900)
+    # Subtle rooftop elevator core / mechanical penthouse for believable silhouette
+    if h >= 18.0:
+        cw, cd = min(10.0, w * 0.28), min(8.0, d * 0.36)
+        s.box(cx, h + 1.9, cz, cw, 3.8, cd, mul(col, 0.92), 'render', yaw=yaw, r=1850)
+
+
+def horizon_skyline(s):
+    """Artistic Beijing Daxing urban-edge skyline completion outside the OSM-mapped corridor.
+    Strictly clear of all roadways, rail lines, and driving school grounds (visual backdrop only).
+    """
+    hr = random.Random(50519)
+    palettes = [
+        ('a49c90', '77736c'), # Weathered warm Beijing sandstone residential
+        ('979ea3', '6d7378'), # Cool slate-concrete apartment
+        ('aa9382', '7a6b61'), # Muted terracotta-beige compound
+        ('90979a', '686f73'), # Steel-grey suburban office / park
+        ('aba496', '7d786e'), # Warm cream-grey stucco mid-rise
+        ('899198', '62696f'), # Industrial business park
+    ]
+    # 1) North of Driving School Campus (closes the barren green horizon behind Main Menu & parking lot!)
+    campus_north = [
+        # Mid-distance suburban park & school auxiliary roofs (z=365..460)
+        (45, 385, 52, 22, 11.5, 0.02), (125, 392, 60, 24, 14.0, 0.0), (215, 388, 54, 22, 12.5, -0.02),
+        (305, 405, 68, 26, 15.5, 0.01), (-45, 410, 58, 24, 13.0, 0.03), (-145, 435, 64, 24, 16.0, 0.0),
+        # Low-rise campus auxiliary & west park pavilions filling the open field west of parking lot (x=250..460, z=175..320)
+        (265, 225, 42, 26, 8.2, 0.0), (345, 215, 48, 24, 9.5, 0.02), (295, 285, 54, 22, 10.5, 0.0),
+        (385, 290, 46, 26, 11.0, -0.02), (455, 240, 52, 28, 12.0, 0.0),
+        # Residential high-rise compound behind campus (z=480..760)
+        (-190, 560, 56, 18, 42.0, 0.02), (-90, 540, 52, 18, 36.0, 0.01), (10, 555, 58, 18, 48.0, 0.0),
+        (105, 535, 50, 18, 39.0, 0.0), (195, 560, 56, 18, 45.0, -0.02), (290, 545, 54, 18, 36.0, 0.01),
+        (395, 575, 60, 18, 51.0, 0.0), (505, 550, 52, 18, 42.0, -0.01),
+        (-120, 685, 64, 20, 54.0, 0.01), (45, 695, 60, 20, 48.0, 0.0), (180, 680, 58, 20, 57.0, 0.0),
+        (325, 700, 62, 20, 45.0, -0.01), (470, 690, 56, 20, 51.0, 0.0),
+    ]
+    # 2) West & South-West of Luqiu Rd U-Turn (closes 10_uturn_horizon.jpg completely!)
+    uturn_west = [
+        # West of Luqiu Rd (x=2295..2680, z=-380..120)
+        (2315, -245, 44, 26, 14.5, -0.20), (2330, -170, 48, 24, 16.5, -0.20),
+        (2345, -88, 52, 24, 18.0, -0.20), (2365, -8, 46, 26, 15.0, -0.20),
+        (2385, 75, 54, 24, 19.5, -0.20), (2425, -310, 58, 22, 34.0, -0.18),
+        (2445, -215, 54, 20, 42.0, -0.18), (2460, -125, 60, 20, 38.0, -0.18),
+        (2475, -35, 52, 20, 46.0, -0.18), (2495, 58, 56, 20, 36.0, -0.18),
+        (2575, -275, 64, 22, 52.0, -0.15), (2595, -165, 58, 22, 48.0, -0.15),
+        (2610, -55, 62, 22, 56.0, -0.15), (2635, 65, 56, 22, 44.0, -0.15),
+        # South-East / South-West behind the Luqiu U-turn loop (x=1760..2220, z=-250..-460)
+        (2165, -275, 48, 24, 13.5, -0.08), (2085, -285, 56, 26, 16.0, -0.08),
+        (1990, -295, 52, 24, 14.0, -0.08), (1895, -285, 60, 26, 17.5, -0.08),
+        (2135, -385, 58, 20, 39.0, -0.08), (2025, -395, 54, 20, 45.0, -0.08),
+        (1915, -380, 60, 20, 36.0, -0.08), (1805, -390, 56, 20, 48.0, -0.08),
+    ]
+    # 3) South flank along Jinxing West Rd (closes empty south vista from gate, main road, crossings)
+    south_corridor = [
+        (40, -145, 54, 24, 13.0, 0.02), (145, -152, 62, 26, 15.5, 0.0), (265, -158, 58, 24, 14.0, -0.04),
+        (385, -172, 66, 26, 18.0, -0.06), (510, -195, 58, 24, 15.0, -0.08),
+        (960, -235, 62, 26, 16.5, -0.08), (1085, -248, 56, 24, 14.5, -0.08),
+        (1265, -255, 64, 26, 17.0, -0.08), (1415, -268, 58, 24, 15.5, -0.08),
+        (1560, -275, 66, 28, 19.0, -0.08), (1695, -280, 54, 24, 16.0, -0.08),
+        # Distant south residential towers
+        (90, -295, 56, 20, 42.0, 0.0), (235, -310, 60, 20, 48.0, -0.05), (395, -330, 54, 20, 39.0, -0.06),
+        (560, -355, 62, 20, 51.0, -0.08), (1020, -375, 58, 20, 45.0, -0.08),
+        (1220, -390, 64, 20, 54.0, -0.08), (1430, -405, 56, 20, 42.0, -0.08),
+        (1635, -415, 60, 20, 48.0, -0.08),
+    ]
+    # 4) North flank along Jinxing West Rd west of campus (x=370..2150, z=+110..+420)
+    north_corridor = [
+        (410, 175, 62, 26, 13.5, -0.06), (525, 195, 58, 24, 16.0, -0.08),
+        (1060, 145, 60, 24, 14.5, -0.08), (1245, 135, 56, 24, 16.5, -0.08),
+        (1425, 118, 64, 26, 18.0, -0.08), (1585, 102, 58, 24, 15.0, -0.08),
+        (1725, 92, 52, 24, 14.0, -0.08), (1925, 86, 62, 26, 17.5, -0.08), (2065, 78, 56, 24, 15.5, -0.08),
+        # Distant northern residential belt
+        (450, 325, 58, 20, 45.0, -0.06), (620, 345, 56, 20, 39.0, -0.08),
+        (1140, 290, 62, 20, 48.0, -0.08), (1360, 275, 58, 20, 42.0, -0.08),
+        (1570, 255, 60, 20, 51.0, -0.08), (1790, 240, 56, 20, 45.0, -0.08),
+        (2005, 225, 62, 20, 54.0, -0.08),
+    ]
+    all_specs = campus_north + uturn_west + south_corridor + north_corridor
+    for cx, cz, w, d, h, yaw in all_specs:
+        col, rcol = hr.choice(palettes)
+        # Keep subtle natural height/color jitter
+        col = mul(col, hr.uniform(0.92, 1.05))
+        _skyline_block(s, cx, cz, w, d, h * hr.uniform(0.94, 1.06), col, rcol, yaw)
+    print('Skyline backdrop buildings', len(all_specs))

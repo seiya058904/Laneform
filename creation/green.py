@@ -8,9 +8,9 @@ from land import level
 from branching import VARIANTS,SPECS
 import random
 R=random.Random(8028)
-palette={'poplar':('739455','72874b','869653','628749','5f844b'),'plane':('799648','879d50','698f47','5c813d'),
-         'maple':('6f8c46','748842','80a143','8d9a48'),'plum':('734642','814852','6c3c44','70363a'),
-         'pine':('375b45','466548','537142'),'willow':('7fa150','87a64a','699352')}
+palette={'poplar':('5e7c44','5c723e','6c8046','51713c','4e6e3e'),'plane':('617d3d','6e8344','56773b','4d6d34'),
+         'maple':('5b753b','617439','68853a','748140'),'plum':('653d3b','724048','5e353d','633236'),
+         'pine':('2f4e3b','3b573e','456139'),'willow':('678644','6f8c40','587c46')}
 def tree(s,x,y,z,h,kind,color=None,tilt=0.,thin=1.,var=None):
     idx=R.randrange(VARIANTS[kind]) if var is None else var
     hscale=h*.1
@@ -185,3 +185,88 @@ def plant(s):
     boulevard(s)
     avenues(s)
     shelterbelts(s)
+    horizon_groves(s)
+
+def horizon_groves(s):
+    """Multi-layered windbreak treelines and horizon woodland closing empty green planes
+    (Luqiu U-turn, campus north backdrop, railway trench embankments, and road flanks)."""
+    gr = random.Random(50588)
+    # 1) Dense layered Luqiu Rd U-turn backdrop (matches evidence/362.jpg dense summer treeline!)
+    # Clear of return carriageway (z > -150) and Luqiu Rd (x in 2205..2248)
+    for z in np.arange(-245.0, -162.0, 9.5):
+        for x0 in (2120.0, 2144.0, 2168.0, 2188.0):
+            x = x0 + gr.uniform(-4.5, 4.5)
+            zz = float(z) + gr.uniform(-3.0, 3.0)
+            kind = gr.choice(['poplar', 'poplar', 'willow', 'pine'])
+            tree(s, x, level(x, zz), zz, gr.uniform(9.5, 14.8), kind, thin=gr.uniform(0.84, 1.08), var=0)
+            if x0 >= 2168.0 and gr.random() < 0.65:
+                shrub(s, (x + 2.5, level(x + 2.5, zz), zz), 2.8, 2.2, gr.uniform(0.9, 1.5),
+                      gr.choice(['536b34', '4d6535', '60783c']), gr.uniform(0, 3.14), 'round', 420)
+    # West side of Luqiu Rd facing the driver at U-turn approach (x=2252..2305, z=-255..65)
+    for z in np.arange(-250.0, 60.0, 10.5):
+        bx_luq = 2226.0 + 0.207 * (z + 128.0)
+        for off in (22.0, 36.0, 52.0):
+            x = bx_luq + off + gr.uniform(-3.5, 3.5)
+            zz = float(z) + gr.uniform(-3.2, 3.2)
+            # Keep western continuation lane clear near mid(x)
+            if abs(zz - mid(x)) < 10.5:
+                continue
+            kind = gr.choice(['poplar', 'plane', 'pine', 'willow'])
+            tree(s, x, level(x, zz), zz, gr.uniform(9.0, 14.5), kind, thin=gr.uniform(0.85, 1.12), var=0)
+
+    # 2) Lush campus north backdrop behind parking lot (frames Main Menu & aerial vista!)
+    for x in np.arange(35.0, 265.0, 9.0):
+        for z0 in (289.0, 304.0, 322.0, 344.0):
+            if 102.0 < x < 170.0 and z0 < 326.0:
+                continue # already planted by campus.py
+            xx = float(x) + gr.uniform(-3.2, 3.2)
+            zz = z0 + gr.uniform(-3.5, 3.5)
+            kind = gr.choice(['poplar', 'poplar', 'plane', 'pine'])
+            tree(s, xx, level(xx, zz), zz, gr.uniform(9.5, 15.6), kind, thin=gr.uniform(0.82, 1.08), var=0)
+    # Understory shrubs along campus north fence line (z=286..288)
+    for x in np.arange(105.0, 182.0, 3.4):
+        shrub(s, (float(x), -0.02, 287.2 + gr.uniform(-0.4, 0.4)), 3.2, 1.8, gr.uniform(0.95, 1.45),
+              gr.choice(['506b34', '5a7339', '496335']), 0.0, 'round', 360)
+    # Woodland park clusters west of campus yard (x=222..440, z=110..335) so aerial view has zero empty field
+    for x in np.arange(228.0, 435.0, 18.0):
+        for z in np.arange(115.0, 325.0, 22.0):
+            # Keep space clear around auxiliary pavilions
+            if (240.0 < x < 485.0 and 195.0 < z < 312.0) and gr.random() < 0.72:
+                continue
+            if gr.random() < 0.30:
+                continue
+            xx = float(x) + gr.uniform(-5.5, 5.5)
+            zz = float(z) + gr.uniform(-6.0, 6.0)
+            tree(s, xx, level(xx, zz), zz, gr.uniform(7.5, 13.2),
+                 gr.choice(['poplar', 'plane', 'maple', 'pine']), thin=gr.uniform(0.84, 1.12), var=0)
+
+    # 3) Lush embankment crowns rising above the railway bridge retaining walls (matches evidence/235.jpg!)
+    for side in (-1, 1):
+        for a, b in [(532.0, 692.0), (852.0, 1020.0)]:
+            for x in np.arange(a, b, 8.5):
+                for off in (33.5, 43.0):
+                    xx = float(x) + gr.uniform(-2.5, 2.5)
+                    zz = mid(xx) + side * (off + gr.uniform(-2.0, 2.0))
+                    if 692.0 < xx - 0.94 * zz < 850.0:
+                        continue
+                    tree(s, xx, level(xx, zz), zz, gr.uniform(9.5, 14.5),
+                         gr.choice(['poplar', 'plane', 'willow']), thin=gr.uniform(0.86, 1.12), var=0)
+
+    # 4) Continuous south & north outer greenbelt clusters closing mid-distance road gaps
+    for side in (-1, 1):
+        for x in np.arange(-120.0, 2110.0, 22.0):
+            if 510.0 < x < 1030.0:
+                continue
+            if side > 0 and -160.0 < x < 340.0:
+                continue # campus zone
+            if abs(x - 1167.0) < 38.0 or abs(x - 1775.0) < 28.0:
+                continue # side roads
+            for depth in (56.0, 82.0):
+                if gr.random() < 0.26:
+                    continue
+                xx = float(x) + gr.uniform(-6.5, 6.5)
+                zz = mid(xx) + side * (depth + gr.uniform(-6.0, 6.0))
+                if 680.0 < xx - 0.94 * zz < 860.0:
+                    continue
+                tree(s, xx, level(xx, zz), zz, gr.uniform(8.8, 14.4),
+                     gr.choice(['poplar', 'pine', 'plane', 'maple']), thin=gr.uniform(0.85, 1.15), var=0)

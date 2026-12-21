@@ -1,14 +1,15 @@
 from saloon import *
 import time
 def player():
-    c=Shop()
-    exterior(c)
-    try:
-        import cockpit
-    except ImportError:
-        cockpit=None
-    if cockpit:cockpit.interior(c)
-    c.save('world/car/vehicle')
+    for lod, out_name in [(0, 'world/car/vehicle'), (1, 'world/car/vehicle_web')]:
+        c=Shop(lod=lod)
+        exterior(c)
+        try:
+            import cockpit
+        except ImportError:
+            cockpit=None
+        if cockpit:cockpit.interior(c)
+        c.save(out_name)
 def others():
     for variant,training,alt in [('fleet',True,True),('learner',True,False),('roadcar',False,False)]:
         c=Shop(lod=2)

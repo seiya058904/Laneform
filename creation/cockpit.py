@@ -1,11 +1,11 @@
 """Physical cabin and controls. All interior dimensions are fit to the shared shell."""
 from saloon import *
-DARK='202126'
-DASH='33343a'
-KNIT='393b40'
-HIDE='303137'
-PALE='b8b4ae'
-GRAIN='43444a'
+DARK='1a1b20'
+DASH='26282e'
+KNIT='2e3036'
+HIDE='23252b'
+PALE='c0bcb5'
+GRAIN='36383e'
 E=(1,0,0)
 U=(0,1,0)
 Z=(0,0,1)
@@ -238,12 +238,12 @@ def lining(c):
         # Continuous headlining, sill trim and inner A/B/C pillars
         inner=[[add(jamb(x,y,d),(0,-.002,-d*.01)) for y in np.linspace(BELT(x),high(x),12)] for x in np.linspace(-1.656,-1.333,12)]
         c.skin('headliner',inner,PALE,outer=(0,0,-d))
-        A=[add(canopy(x,.933*d),(-.013,-.022,-.007*d)) for x in np.linspace(.172,1.052,43)]
-        c.skin('headliner',[[add(canopy(x,t*d),(-.007,-.011,0)) for t in np.linspace(.93,1,5)]+[add(jamb(x,high(x)-.042,d),(0,0,-.004*d))] for x in np.linspace(.202,1.023,41)],PALE,outer=(0,-1,0))
-        c.tube('headliner',A,(.047,.049),PALE,Z,n=24,radii=[(.058+.032*(i/42)**5,.042+.031*(i/42)**5) for i in range(43)])
-        c.tube('liner',[(x,y+.007,z+.052*d) for x,y,z in A],.013,'222328',U,n=9)
-        c.tube('headliner',[add(canopy(x,.867*d),(0,-.026,0)) for x in np.linspace(-1.655,-.851,36)],(.084,.043),PALE,Z,n=20)
-        c.tube('headliner',[add(canopy(x,.952*d),(0,-.042,0)) for x in np.linspace(-1.277,.348,43)],(.049,.048),PALE,Z,n=18)
+        A=[add(canopy(x,.933*d),(-.029,-.034,-.021*d)) for x in np.linspace(.172,1.052,43)]
+        c.skin('headliner',[[add(canopy(x,t*d),(-.020,-.024,-.010*d)) for t in np.linspace(.93,1,5)]+[add(jamb(x,high(x)-.048,d),(0,0,-.016*d))] for x in np.linspace(.202,1.023,41)],PALE,outer=(0,-1,0))
+        c.tube('headliner',A,(.031,.030),PALE,Z,n=24,radii=[(.034+.014*(i/42)**4,.029+.012*(i/42)**4) for i in range(43)])
+        c.tube('liner',[(x,y+.005,z+.032*d) for x,y,z in A],.011,'222328',U,n=9)
+        c.tube('headliner',[add(canopy(x,.867*d),(0,-.052,-.020*d)) for x in np.linspace(-1.655,-.851,36)],(.056,.034),PALE,Z,n=20)
+        c.tube('headliner',[add(canopy(x,.952*d),(0,-.056,-.018*d)) for x in np.linspace(-1.277,.348,43)],(.038,.034),PALE,Z,n=18)
         c.tube('pillar',[(-.263,.592,.72*d),(-.276,.941,.737*d),(-.276,1.139,.678*d),(-.276,1.396,.599*d)],(.058,.034),'26282c',E,n=18)
         c.tube('headliner',[(-.272,1.058,.678*d),(-.274,1.224,.628*d),(-.264,1.38,.564*d)],(.047,.022),PALE,E,n=16)
         c.tube('fabric',[(-.22,.449,.671*d),(-.267,.963,.704*d),(-.27,1.195,.631*d)],(.025,.006),'18191e',E,n=8)

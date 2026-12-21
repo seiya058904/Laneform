@@ -193,7 +193,13 @@ def contour(c,project,outline,k,col,normal,rounding=.18,n=5,bead=None):
         nseg=max(1,ceil(math.dist(a,b)/(.062 if not c.lod else .136)))
         poly.extend(np.linspace(a,b,nseg,endpoint=False))
     cen=np.mean(nodes,axis=0)
-    if c.lod:poly=outline; n=2
+    if c.lod >= 2:
+        if k in ('lens','red_glass'):
+            n=3
+        else:
+            poly=outline; n=2
+    elif c.lod == 1 and k not in ('lens','red_glass'):
+        poly=outline; n=2
     points=[[project(*mix2(cen,p,t)) for p in poly] for t in np.linspace(.01,1.,n)]
     orientation=0.
     for a,b in zip(points[-1],points[-1][1:]+points[-1][:1]):
@@ -257,15 +263,19 @@ def facings(c,training=True,alt=False):
             for d in [-1,1]:
                 front_light=[(.434,.757),(.686,.776),(.733,.726),(.747,.634),(.582,.617),(.446,.703)]
                 reflect=[(.477,.733),(.677,.754),(.71,.686),(.583,.655)]
-                patch([(d*z,y) for z,y in front_light],'pillar','2b2d33',.011,.18,('shut',.006,'20212a'))
-                patch([(d*z,y) for z,y in reflect],'alloy','b9bdc1',.016)
-                for z,y,r in [(.546,.71,.038),(.635,.697,.045)]:
-                    axis=(.96,0,d*.28)
-                    c.cylinder('alloy',e(d*z,y,.017),axis,r,.026,CHROME,30,bevel=.005)
-                    c.cylinder('lamp_front',e(d*z,y,.033),axis,r*.72,.016,'e5e0ce',28,bevel=.006)
-                    c.cylinder('lamp_front',e(d*z,y,.046),axis,r*.32,.011,'f1e7cd',22)
-                patch([(d*z,y) for z,y in front_light],'lens','bfc9d7',.038,.18)
-                patch([(d*z,y) for z,y in [(.683,.68),(.713,.688),(.73,.631),(.674,.635)]],'blinker_l' if d<0 else 'blinker_r','b38d42',.041)
+                patch([(d*z,y) for z,y in front_light],'pillar','23262d',.011,.18,('shut',.006,'1b1d24'))
+                patch([(d*z,y) for z,y in reflect],'alloy','c2c7cc',.016)
+                if c.lod < 2:
+                    # Keep projector housings & bulbs cleanly recessed BEHIND the .038 crystal glass lens!
+                    for z,y,r in [(.546,.71,.036),(.635,.697,.042)]:
+                        axis=(.96,0,d*.28)
+                        c.cylinder('alloy',e(d*z,y,.015),axis,r,.018,CHROME,30,bevel=.004)
+                        c.cylinder('lamp_front',e(d*z,y,.024),axis,r*.70,.012,'ede8d8',28,bevel=.004)
+                        c.cylinder('lamp_front',e(d*z,y,.030),axis,r*.34,.008,'faf4e4',22)
+                    # Sleek lower LED DRL accent strip inside the headlamp assembly
+                    seam([(d*.485,.696),(d*.588,.632),(d*.718,.646)],.031,.005,'f2f5f8','lamp_front')
+                patch([(d*z,y) for z,y in front_light],'lens','cbd5e0',.038,.18)
+                patch([(d*z,y) for z,y in [(.683,.68),(.713,.688),(.73,.631),(.674,.635)]],'blinker_l' if d<0 else 'blinker_r','b38d42',.035)
                 patch([(d*z,y) for z,y in [(.579,.468),(.718,.552),(.765,.38),(.75,.294),(.703,.293),(.57,.424)]],'obsidian','141519',.005,.19)
                 seam([(d*.61,.425),(d*.736,.334)],.01,.006,'35363b','trim')
                 side_glass(c,True,d)
@@ -313,7 +323,7 @@ def sign_value(x):return -1 if x<0 else 1
 
 def rim(c,x,z,sign,windmill=False):
     p=(x,.3015,z)
-    if not c.lod:p=(0.,0.,0.)
+    if c.lod < 2:p=(0.,0.,0.)
     def wheel(u=0.,r=0.,a=0.):
         return add(p,(r*cos(a),r*sin(a),u*sign))
     axis=(0,0,sign)
@@ -334,8 +344,9 @@ def rim(c,x,z,sign,windmill=False):
             for o in [-1,1]:
                 path=[wheel(.034*o,.3018,a-.06),wheel(.073*o,.3001,a),wheel(.087*o,.289,a+.012)]
                 c.tube('tread',path,.00157,'161719',axis,n=4)
-        c.cylinder('steel_brush',wheel(.061),axis,.131,.018,'777775',52)
-        c.cylinder('liner',wheel(.072),axis,.084,.017,'373534',36)
+    if c.lod < 2:
+        c.cylinder('steel_brush',wheel(.061),axis,.131,.018,'777775',36 if c.lod else 52)
+        c.cylinder('liner',wheel(.072),axis,.084,.017,'373534',28 if c.lod else 36)
         c.group='caliper_l' if sign<0 else 'caliper_r'
         c.round_box('trim',add(p,(.093,.04,sign*.067)),(.057,.108,.032),.012,'444443')
         c.group='wheel_left' if sign<0 else 'wheel_right'
@@ -371,6 +382,7 @@ def mirrors(c):
         if not c.lod:
             outline=[add(a,add(scale(b[2],x),(0,y,0))) for x,y in fillet2([(-.097,-.045),(-.097,.045),(.097,.045),(.097,-.045)],.22)]
             c.tube('liner',outline,.0053,'292b30',b[0],n=8,closed=True)
+        if c.lod < 2:
             # Additional instructor convex mirror above the normal left door mirror.
             if d<0:
                 a=add(a,(.016,.102,.014))
@@ -410,7 +422,7 @@ def exterior(c,training=True,alt=False):
             path=[add(canopy(.989,t*d),(0,.009,0)) for t in np.linspace(.086,.825,18)]
             c.tube('liner',path,(.011,.008),'17191c',n=9)
     for d in [-1,1]:
-        if not c.lod:
+        if c.lod < 2:
             c.group='wheel_left' if d<0 else 'wheel_right'
             rim(c,0,0,d)
         else:

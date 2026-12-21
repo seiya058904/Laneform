@@ -20,7 +20,7 @@ def pack(c):
             if k in ['windscreen','glass']:
                 color=mul('293742',.47+.87*smooth((pos[1]-.88)*1.8))
             if k=='lens':
-                color=mul('525b62',.67+.4*sin(37*pos[2]))
+                color=mul('8796a4',.78+.22*sin(29*pos[2]))
             if k=='coach':color=tuple(list(color[:3])+[1.])
             else:color=tuple(list(color[:3])+[0.])
             part.color.append(color);part.tex.append(p)

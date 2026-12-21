@@ -171,6 +171,28 @@ def fixtures(s):
         sign(s,x,13.689,3.42,'60',1.02,1.02,side)
         board(s,road(x,side*13.689,2.462),heading(x)+(pi if side<0 else 0.),'cam',1.069,.969)
     sign(s,429.27,14.6,2.702,'bus',1.041,.758,stripes=True)
+    bus_shelter(s, 439.5, 1)
+    # Subtle reflective road-stud cats-eyes through the dark railway underpass
+    for x in range(704, 846, 12):
+        for side in (-1, 1):
+            for ld in (5.06, 8.61):
+                p = road(float(x), side * ld, 0.015)
+                s.box(*p, 0.12, 0.022, 0.12, 'f4d786', 'marker', heading(x), r=180)
+    # Roadside signal/power cabinets & waiting bollards near signalized & Luqiu intersections
+    for cx, cd in [(1124.5, 15.6), (1320.0, 15.6), (2171.0, 15.8)]:
+        cp = road(cx, cd, 0.14)
+        cy = heading(cx)
+        s.box(*add(cp, (0, 0.72, 0)), 0.86, 1.44, 0.56, '9aa1a4', 'panel', cy, block='solid', r=420)
+        s.box(*add(cp, (0, 1.48, 0)), 0.94, 0.09, 0.64, '7e8588', 'steel', cy, r=360)
+        s.box(*add(cp, (0, 0.06, 0)), 0.96, 0.14, 0.68, '8f8d84', 'precast', cy, r=320)
+    # Manhole covers along service carriageway & campus approach
+    for mx in range(-80, 2120, 68):
+        if 520 < mx < 1030 or 1120 < mx < 1220 or 1320 < mx < 1380:
+            continue
+        for side in (-1, 1):
+            mp = road(float(mx), side * 19.8, 0.008)
+            s.disk(mp, 0.72, 0.016, '4b4d4f', 'steel', mat(heading(mx)), 140)
+            s.disk(add(mp, (0, 0.005, 0)), 0.62, 0.014, '5d6062', 'steel', mat(heading(mx)), 110)
     sign(s,1663.42,13.789,2.974,'straight',1.139,1.861,stripes=True)
     sign(s,2131.,13.886,3.05,'notice',1.106,2.107,side=-1)
     sign(s,2057.1,14.18,3.114,'notice',1.105,2.292,side=-1)
@@ -183,4 +205,33 @@ def fixtures(s):
         board(s,add(p,(0,4.42,0)),yaw,'jx',1.483,.529)
     road_board(s,2023.6,14.25,5.744,3.66,1,'luqiu',True)
     signals(s)
+
+def bus_shelter(s, x: float, side: int = 1):
+    """Authentic Beijing suburban bus shelter bay safely behind the curb (d=16.6..18.2)."""
+    yaw = heading(x) + (pi if side < 0 else 0.0)
+    p = road(x, side * 17.6, 0.14)
+    f, up, r = mat(yaw)
+    def q(dx, dy, dz):
+        return add(p, add(scale(f, dx), add(scale(up, dy), scale(r, dz))))
+    # Concrete waiting pad
+    s.box(*q(0.0, -0.02, 0.2), 7.8, 0.10, 2.3, 'cbc8be', 'walk', yaw, r=420)
+    # 4 vertical steel columns
+    for dx in (-3.2, -1.0, 1.0, 3.2):
+        s.post(*q(dx, 0.0, -0.55), 2.72, 0.062, '3d464d', 'steel', 'solid', r=460)
+    # Cantilevered roof canopy
+    s.box(*q(0.0, 2.74, 0.18), 7.4, 0.14, 2.05, '3a434a', 'panel', yaw, roll=-0.06 * side, r=560)
+    s.box(*q(0.0, 2.83, 0.18), 7.55, 0.05, 2.15, '727d84', 'alu', yaw, roll=-0.06 * side, r=480)
+    # Under-canopy light strip
+    s.box(*q(0.0, 2.65, 0.15), 5.6, 0.04, 0.24, 'f5eed6', 'marker', yaw, r=320)
+    # Back glass advertising / route lightbox & windbreak panels
+    s.box(*q(0.0, 1.35, -0.55), 1.92, 1.78, 0.14, '2e373e', 'steel', yaw, r=480)
+    s.box(*q(0.0, 1.35, -0.47), 1.72, 1.56, 0.03, 'dfe8ee', 'window', yaw, r=420)
+    for dx in (-2.1, 2.1):
+        s.box(*q(dx, 1.38, -0.55), 2.08, 1.72, 0.04, '4d6b7a', 'window', yaw, r=420)
+        s.box(*q(dx, 2.26, -0.55), 2.14, 0.06, 0.08, '3d464d', 'steel', yaw, r=380)
+        s.box(*q(dx, 0.50, -0.55), 2.14, 0.06, 0.08, '3d464d', 'steel', yaw, r=380)
+    # Stainless steel waiting bench
+    s.box(*q(0.0, 0.48, -0.10), 3.6, 0.06, 0.42, 'a4acb0', 'alu', yaw, r=360)
+    for dx in (-1.4, 0.0, 1.4):
+        s.box(*q(dx, 0.24, -0.10), 0.07, 0.48, 0.36, '3d464d', 'steel', yaw, r=300)
 

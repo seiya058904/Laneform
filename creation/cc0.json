@@ -10,6 +10,28 @@
       }
     }
   },
+  "sky_sunny": {
+    "source": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+    "license": "CC0",
+    "maps": {
+      "sky_sunny_hdr.hdr": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/kloofendal_48d_partly_cloudy_puresky_2k.hdr",
+        "md5": "2eba3a4d7eeb23cbfbeca364c97e7980",
+        "channel": "hdri"
+      }
+    }
+  },
+  "sky_golden": {
+    "source": "https://polyhaven.com/a/evening_road_01_puresky",
+    "license": "CC0",
+    "maps": {
+      "sky_golden_hdr.hdr": {
+        "url": "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/evening_road_01_puresky_2k.hdr",
+        "md5": "a33ff15f2c60d2554d0f72f4563256ac",
+        "channel": "hdri"
+      }
+    }
+  },
   "road": {
     "source": "https://polyhaven.com/a/asphalt_02",
     "license": "CC0",
