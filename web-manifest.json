@@ -1,26 +1,26 @@
 {
   "name": "Laneform",
-  "version": "5.0.0",
-  "build_id": "054e58a3a5",
+  "version": "5.0.1",
+  "build_id": "25daea2d38",
   "wasm": {
     "file": "laneform.wasm.gz",
-    "raw_bytes": 39514754,
-    "gz_bytes": 10054758,
-    "sha256": "3F8BB34243035F15F052DC9C82D85BCE063FA1F55D83A6F4E5AE0D59B5ACDC3D"
+    "raw_bytes": 32012415,
+    "gz_bytes": 9519862,
+    "sha256": "D2A1E070B7D4EC301802E40CF3D0361D6D3EAF1D5E18BEFDF45F039B0A6749C2"
   },
   "pck": {
-    "raw_bytes": 73615352,
-    "gz_bytes": 21501073,
+    "raw_bytes": 73615640,
+    "gz_bytes": 21501211,
     "chunks": [
       {
         "file": "laneform.pck.gz.00",
         "bytes": 18874368,
-        "sha256": "0C881469E0D70B24B122F2C100DAB225CFDFC8B61AAA5EEF15F86596FFDBADC1"
+        "sha256": "4718D4E817B55E157A991E6DB3FFFC2F9BE9494292AFA5EE002421B3D5017D63"
       },
       {
         "file": "laneform.pck.gz.01",
-        "bytes": 2626705,
-        "sha256": "BA878B65F1B6C7ED80D6B32BC6065BD8382C28035526D0F9DA76B8E75981D7A3"
+        "bytes": 2626843,
+        "sha256": "BF1FA061616D54C8932912BB02E5113F4F515D9DC1784CC46BE7B906C229F8EE"
       }
     ]
   }
