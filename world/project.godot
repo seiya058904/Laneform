@@ -1,12 +1,17 @@
 config_version=5
 
 [application]
+
+config/features=PackedStringArray("4.8", "Forward Plus")
 config/name="Laneform"
+config/version="5.0.1"
 config/description="Real-route Subject 3 driving practice & exam simulator (Jinxing West Rd, Daxing)"
 run/main_scene="res://world.tscn"
 config/icon="res://brand/icon.png"
 
 [display]
+
+window/size/enable_toggle_fullscreen_shortcut=false
 window/size/viewport_width=1600
 window/size/viewport_height=900
 window/stretch/mode="canvas_items"

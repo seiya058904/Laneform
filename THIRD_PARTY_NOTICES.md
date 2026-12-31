@@ -20,7 +20,7 @@ Textures and sky HDRIs inside `world/maps/` (full manifest with URLs and MD5 has
 - License: **CC0 1.0 Universal** (Public Domain Dedication) — https://polyhaven.com/license
 
 ## Godot Engine & Jolt Physics
-- Engine runtime (`Godot Engine 4.7.2`) and `Jolt Physics`: **MIT License** — https://godotengine.org/license/
+- Engine runtime (`Godot Engine 4.8`) and `Jolt Physics`: **MIT License** — https://godotengine.org/license/
 
 ## Offline Chinese Voice Prompts (`world/audio/voice/*.ogg`)
 - Pre-synthesized locally using the built-in Windows Speech Synthesis voice (`Microsoft Huihui Desktop`, zh-CN) and encoded to OGG Vorbis with FFmpeg for offline playback without network requests. Subject to Microsoft Windows system voice usage terms; users rebuilding the project may regenerate voice lines locally or replace them with any custom voice pack.

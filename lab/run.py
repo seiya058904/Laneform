@@ -3,7 +3,7 @@ import os, sys, time, json, re, statistics, argparse, subprocess as sp
 from pathlib import Path
 import psutil, win32pdh as pdh, numpy as np
 ROOT=Path(__file__).resolve().parents[1]
-ENGINE=Path(os.environ.get('GODOT4',r'D:\tools\godot\4.7.2\Godot_v4.7.2-stable_win64.exe'))
+ENGINE=Path(os.environ.get('GODOT4',r'D:\tools\godot\4.8\Godot_v4.8-stable_win64.exe'))
 def counters(pid):
     q=pdh.OpenQuery()
     instances=pdh.EnumObjectItems(None,None,'GPU Process Memory',pdh.PERF_DETAIL_WIZARD)[1]

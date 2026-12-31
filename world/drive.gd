@@ -585,12 +585,10 @@ func lights():
 	if auto or play_mode == PlayMode.MENU:
 		t = fmod((clock - 268.0) + 10.0, 50.0) + 50.0 if clock < 258.0 else fposmod(clock - 258.0, 50.0)
 	t = fposmod(t, 50.0)
-	phases = [
-		2 if t < 35.0 else 1 if t < 38.0 else 0,
-		2 if t >= 39.0 and t < 46.0 else 1 if t >= 46.0 and t < 49.0 else 0,
-		0 if clock > 348.0 and clock < 372.0 else 2,
-		2 if clock > 348.0 and clock < 372.0 else 0
-	]
+	phases[0] = 2 if t < 35.0 else 1 if t < 38.0 else 0
+	phases[1] = 2 if t >= 39.0 and t < 46.0 else 1 if t >= 46.0 and t < 49.0 else 0
+	phases[2] = 0 if clock > 348.0 and clock < 372.0 else 2
+	phases[3] = 2 if clock > 348.0 and clock < 372.0 else 0
 	if phases != last_phases:
 		last_phases = phases.duplicate()
 		district.palette.update_signals(phases)

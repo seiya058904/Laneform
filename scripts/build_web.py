@@ -1,7 +1,7 @@
 """Build a lean, fast-loading, single-threaded WebGL2 + Jolt Laneform Web package.
 
 Stages world/ to a temp directory so desktop Windows textures stay 100% lossless full-res.
-Optimizes Web textures (1024px cap, Lossy WebP import), exports with Godot 4.7.2 Web template,
+Optimizes Web textures (1024px cap, Lossy WebP import), exports with Godot 4.8 Web template,
 gzips wasm + pck, and splits files > 18 MiB so the output deploys seamlessly on BOTH
 Cloudflare Pages (25 MiB cap) and GitHub Pages (100 MiB cap) without COOP/COEP headers.
 """
@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORLD = ROOT / "world"
 WEB_SRC = ROOT / "web"
 OUT = ROOT / "dist-web"
-GODOT = Path(os.environ.get("GODOT4", r"D:\tools\godot\4.7.2\Godot_v4.7.2-stable_win64_console.exe"))
+GODOT = Path(os.environ.get("GODOT4", r"D:\tools\godot\4.8\Godot_v4.8-stable_win64_console.exe"))
 CHUNK_LIMIT = 18 * 1024 * 1024  # 18 MiB per file (safe on Cloudflare Pages 25 MiB & GitHub Pages 100 MiB)
 
 SKIP_WORLD_NAMES = {
@@ -136,7 +136,7 @@ def main():
     ep = stage / "export_presets.cfg"
     ep_txt = ep.read_text(encoding="utf-8")
     ep_txt = ep_txt.replace("../dist-web/laneform.html", "./_export/laneform.html")
-    web_tmpl = (Path(os.environ["APPDATA"]) / "Godot" / "export_templates" / "4.7.2.stable" / "web_nothreads_release.zip").as_posix()
+    web_tmpl = (Path(os.environ["APPDATA"]) / "Godot" / "export_templates" / "4.8.stable" / "web_nothreads_release.zip").as_posix()
     ep_txt = ep_txt.replace('custom_template/debug=""', f'custom_template/debug="{web_tmpl}"')
     ep_txt = ep_txt.replace('custom_template/release=""', f'custom_template/release="{web_tmpl}"')
     ep.write_text(ep_txt, encoding="utf-8")
@@ -200,7 +200,7 @@ def main():
     build_id = hashlib.sha256((wasm_chunks[0]["sha256"] + "".join(c["sha256"] for c in pck_chunks)).encode("ascii")).hexdigest()[:10]
     manifest = {
         "name": "Laneform",
-        "version": "5.0.0",
+        "version": "5.0.1",
         "build_id": build_id,
         "wasm": {
             "file": wasm_chunks[0]["file"],

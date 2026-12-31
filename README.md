@@ -16,7 +16,7 @@
 <p align="center">
   <a href="https://seiya058904.github.io/Laneform/"><img src="https://img.shields.io/badge/Play-Web%20%26%20Mobile-2DD4A0?style=flat-square" alt="Play online" /></a>
   <a href="https://github.com/seiya058904/Laneform/releases/latest"><img src="https://img.shields.io/github/v/release/seiya058904/Laneform?style=flat-square&amp;label=release&amp;color=3987E5" alt="Latest release" /></a>
-  <img src="https://img.shields.io/badge/Godot-4.7.2%20%2B%20Jolt-576E99?style=flat-square" alt="Godot 4.7.2 and Jolt Physics" />
+  <img src="https://img.shields.io/badge/Godot-4.8%20%2B%20Jolt-576E99?style=flat-square" alt="Godot 4.8 and Jolt Physics" />
   <img src="https://img.shields.io/badge/Platform-Win%20%7C%20WebGL2%20%7C%20Touch-3269A3?style=flat-square" alt="Cross platform" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT%20(code)-7669A5?style=flat-square" alt="MIT license for code" /></a>
 </p>
@@ -161,7 +161,7 @@ Start on the campus lot under crisp Beijing summer daylight, choose **驾驶练�
 ## 📦 Build & Run Locally
 
 ### Prerequisites
-- **Godot 4.7.2** (with Windows & Web release export templates)
+- **Godot 4.8** (with Windows & Web release export templates)
 - **Python 3.10+** (`Pillow`, `numpy`, `opencv-python` optional for HDR downscale, `playwright` optional for browser checks)
 
 ### Commands
@@ -190,7 +190,7 @@ python scripts/build_web.py
 
 ## 📁 Project Structure
 ```text
-world/          Godot 4.7.2 project (drive.gd, exam/, sim/, car/, geo/, core/, ui/, shaders/, audio/, maps/)
+world/          Godot 4.8 project (drive.gd, exam/, sim/, car/, geo/, core/, ui/, shaders/, audio/, maps/)
 lab/            Automated physics, V4/V5 rule & 60/120 Hz autopilot suites, 4K benchmark & UI/spot harnesses
 scripts/        Brand SVG/ICO generator, font subset & coverage guard, Web packager, Playwright bench
 web/            Custom WebGL2 loader (SHA-256 + retry + versioned Cache API), PWA manifest, favicon, OG preview
@@ -200,7 +200,7 @@ docs/images/    README cover SVG and curated V5 screenshots
 
 ## ⚠️ Current Limitations
 - Mobile touch controls, safe-area layout, portrait guard, and 3-finger multi-touch + blur handling were verified in Chromium mobile emulation (`844×390` / `390×844`), **not** on physical Android/iOS hardware (real phone thermal throttling, Safari fullscreen quirks, and sustained mobile GPU FPS are unverified).
-- Browser WebGL 2.0 first visit downloads **30.10 MB** and requires a browser supporting WebGL 2.0 and `DecompressionStream`; cold ANGLE/D3D11 shader compilation still takes ~25–30 s on Windows Chrome first boot before dropping to **3.4 s** on cached visits.
+- The v5.0.1 Web build transfers **29.58 MiB** of compressed engine and game data. It requires WebGL 2.0 and `DecompressionStream`. In the historical v5.0.0 measurements, cold ANGLE/D3D11 shader compilation took ~25–30 s on Windows Chrome first boot before dropping to **3.4 s** on cached visits.
 - Simulated manual-transmission clutch/shifting is omitted (automatic AG6 powertrain); standard exam locks traffic to exam-safe isolation while optional active same-side traffic is available in Practice / Free Drive.
 - Full 2.6 km continuous human manual playthrough was not performed end-to-end (verified via 120 Hz & 60 Hz physics autopilot 17/17 runs + targeted interactive manual driving, braking, reverse, camera, and touch tests).
 
